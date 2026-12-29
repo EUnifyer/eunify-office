@@ -13,8 +13,18 @@ It was first done on a temporary Azure VM (built `v26.8.0.0`).
 > meson-based externals (harfbuzz) with a *native* Windows meson/ninja/pkgconf**,
 > not the Cygwin ones. That removes the whole class of seam problems.
 
-GitHub-hosted runners can't do this build (6h job cap, disk), so use a beefy
-x64 VM. The build is ~50 min compile on 16 cores after the toolchain is set up.
+**CI is the primary path.** `.github/workflows/build-windows.yml` runs the
+whole recipe on a `windows-2022` GitHub-hosted runner (4 cores, 16 GB RAM,
+`timeout-minutes: 360`, build self-stops at ~320 min so the ccache-save step
+still runs) and uploads the ZIP as a workflow artifact. The build tree lives
+on `D:\lo` (short path) and ccache is persisted through `actions/cache`,
+keyed on `LO_REF`, with separate restore/save steps — rerun the workflow to
+resume from the cache. Publishing to `eunify-office-dist` only happens for
+`refs/tags/v*`.
+
+The Azure VM recipe below is the **fallback** (e.g. runner capacity, or a
+build that needs a longer interactive session). The build is ~50 min compile
+on 16 cores after the toolchain is set up, longer on a 4-core runner.
 
 ---
 
@@ -163,15 +173,19 @@ build first). If lookups still fail, copy them into pkgconf's default dir as a
 fallback: `cp .../graphite/graphite2-uninstalled.pc /usr/lib/pkgconfig/graphite2.pc`
 (and likewise `icu-uc`).
 
-> **TODO to make this push-button:** fold this `.mk` patch into `build.sh` (a
-> Windows-gated `sed`/splice after the clone), and install the native toolchain
-> in a setup script. Currently the native-toolchain steps are manual.
+**Automated in CI:** `scripts/windows/patch_harfbuzz.py` applies this patch
+from `scripts/build.sh` (Windows-only), failing loudly if the upstream text
+is not found, and `scripts/windows/setup-toolchain.ps1` installs the native
+toolchain. The manual steps above remain the VM fallback.
 
 ---
 
 ## 5. Run the build
 
-In Cygwin bash, from the repo root, with `SKIP_BRAND=1` (brand separately):
+In CI this is `scripts/windows/build-windows.sh` (Cygwin bash, `SKIP_BRAND=1`,
+320-minute self-timeout, `PKG_CONFIG`/`NATIVE_MESON`/`NATIVE_TOOLS_WIN`
+exported, ccache on `D:\ccache`). On the VM fallback, in Cygwin bash, from
+the repo root, with `SKIP_BRAND=1` (brand separately):
 
 ```bash
 export SKIP_BRAND=1

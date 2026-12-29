@@ -1,0 +1,37 @@
+#!/bin/bash
+# Cygwin entry point for the Windows build. Run from the repo root (D:/lo)
+# via:  C:\cygwin64\bin\bash.exe --login -c "cd /d/lo && ./scripts/windows/build-windows.sh --jobs 4"
+# Stops the build itself at ~320 minutes so the workflow's ccache-save step
+# still runs inside the 360-minute job limit; a rerun restores ccache and
+# resumes. Branding is left to scripts/windows/brand-windows.ps1 (SKIP_BRAND=1).
+set -euo pipefail
+
+JOBS="${1:---jobs 4}"
+case "$JOBS" in
+    --jobs*) ;;
+    *) echo "usage: build-windows.sh --jobs N" >&2; exit 1 ;;
+esac
+
+export PKG_CONFIG="/cygdrive/d/nativetools/pkgconf-2.4.3.exe"
+export CCACHE_DIR="$(cygpath -m "${CCACHE_DIR:-D:/ccache}")"
+export NATIVE_MESON="${NATIVE_MESON:-D:/python313/Scripts/meson.exe}"
+export NATIVE_TOOLS_WIN="${NATIVE_TOOLS_WIN:-D:/nativetools}"
+export SKIP_BRAND=1
+export PATH="/cygdrive/d/nativetools:/cygdrive/c/Program Files/LLVM/bin:$PATH"
+
+# Clear zero-byte objects left by an interrupted prior run (LNK1136).
+if [ -d libreoffice/CxxObject ]; then
+    find libreoffice/CxxObject -name '*.o' -size 0 -delete 2>/dev/null || true
+fi
+
+mkdir -p "$(dirname "$CCACHE_DIR")"
+ccache --set-config max_size=20G 2>/dev/null || true
+
+# timeout is Cygwin coreutils; 19200s = 320 minutes.
+set -o pipefail
+timeout -k 60 19200 ./scripts/build.sh "$JOBS" 2>&1 | tee build.log
+BUILD_RC=${PIPESTATUS[0]}
+if [ "$BUILD_RC" -eq 124 ]; then
+    echo "ERROR: build timed out at 320 minutes; rerun to resume from the ccache." >&2
+fi
+exit "$BUILD_RC"

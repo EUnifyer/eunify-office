@@ -9,87 +9,122 @@ concurrency:
   group: build-windows-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: windows-2022
-    timeout-minutes: 420
-    env:
-      OFFICE_DIST_TOKEN: ${{ secrets.OFFICE_DIST_TOKEN }}
+    timeout-minutes: 360
+    defaults:
+      run:
+        working-directory: D:/lo
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: D:/lo
 
       - name: Resolve version
         id: ver
         shell: bash
         run: |
-          # Tags carry the release version; other runs build the pinned base.
           source config/libreoffice.env
           case "$GITHUB_REF" in
             refs/tags/v*) echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT" ;;
             *) echo "version=${LO_VERSION}" >> "$GITHUB_OUTPUT" ;;
           esac
+          echo "lo_ref=${LO_REF}" >> "$GITHUB_OUTPUT"
 
-      - name: Runner capacity
+      - name: Disk space
         shell: pwsh
         run: |
-          Get-PSDrive -PSProvider FileSystem | Format-Table Name,@{n='FreeGB';e={[int]($_.Free/1GB)}},@{n='UsedGB';e={[int]($_.Used/1GB)}} -AutoSize
-          Get-CimInstance Win32_ComputerSystem | Format-List NumberOfLogicalProcessors,@{n='RamGB';e={[int]($_.TotalPhysicalMemory/1GB)}}
-          (Get-CimInstance Win32_Processor).Name
-          $env:PROCESSOR_ARCHITECTURE; $env:GITHUB_WORKSPACE
-          & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -products * -requires Microsoft.VisualStudio.Component.VC.ATL -property installationPath
-          Get-Command clang-cl,choco,ccache,sccache,pkg-config -ErrorAction SilentlyContinue | Format-Table Name,Source -AutoSize
+          Get-PSDrive C, D | Select-Object Name, @{n='FreeGB'; e={[int]($_.Free / 1GB)}}, @{n='UsedGB'; e={[int]($_.Used / 1GB)}} | Format-Table -AutoSize
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
+      - name: Setup toolchain (VS, clang-cl, Cygwin, native meson/pkgconf/ccache)
+        shell: pwsh
+        run: ./scripts/windows/setup-toolchain.ps1
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
         with:
-          distribution: temurin
-          java-version: '17'
+          path: D:\ccache
+          key: ccache-windows-${{ steps.ver.outputs.lo_ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache-windows-${{ steps.ver.outputs.lo_ref }}-
 
-      # NOTE: Building LibreOffice on Windows requires Cygwin + Visual Studio
-      # 2022 + the dependency tarballs, driven through autogen.sh/make under the
-      # Cygwin bash, exactly like the macOS/Linux path in scripts/build.sh.
-      # See https://wiki.documentfoundation.org/Development/BuildingOnWindows.
-      # This step is the remaining cross-platform gap — wire it to produce
-      # libreoffice/instdir, then the packaging step below ships it.
       - name: Build EUnifyer Office
-        shell: bash
+        shell: pwsh
         run: |
-          if [ ! -d libreoffice/instdir/program ]; then
-            echo "::warning::Windows LibreOffice build not yet wired in CI — see step comment."
-            echo "Skipping packaging because libreoffice/instdir is absent."
-            echo "build_ok=false" >> "$GITHUB_ENV"
-          else
-            echo "build_ok=true" >> "$GITHUB_ENV"
-          fi
+          & "D:\cygwin64\bin\bash.exe" --login -c "cd /d/lo && ./scripts/windows/build-windows.sh --jobs 4"
+          if ($LASTEXITCODE -ne 0) { throw "Windows build failed: $LASTEXITCODE" }
 
-      - name: Package (.zip / .msi)
-        if: env.build_ok == 'true'
+      - name: Brand
+        shell: pwsh
+        run: ./scripts/windows/brand-windows.ps1 -Version "${{ steps.ver.outputs.version }}"
+
+      - name: Verify base (check-base.sh)
+        shell: pwsh
+        run: |
+          & "D:\cygwin64\bin\bash.exe" --login -c "cd /d/lo && ./scripts/check-base.sh '${{ steps.ver.outputs.version }}'"
+          if ($LASTEXITCODE -ne 0) { throw "check-base.sh failed: $LASTEXITCODE" }
+
+      - name: Smoke test (soffice --version, headless pdf/docx conversion)
+        shell: pwsh
+        run: ./scripts/windows/smoke-test.ps1
+
+      - name: Package (.zip)
         shell: pwsh
         run: ./scripts/package-windows.ps1 -Version "${{ steps.ver.outputs.version }}"
 
       - name: Checksums
-        if: env.build_ok == 'true'
         shell: pwsh
-        working-directory: dist
+        working-directory: D:/lo/dist
         run: |
-          Get-FileHash -Algorithm SHA256 (Get-ChildItem *windows*.zip,*windows*.msi -ErrorAction SilentlyContinue) |
+          Get-FileHash -Algorithm SHA256 EUnifyer-Office-*-windows-x64.zip |
             ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
             Set-Content SHA256SUMS-windows
+          Get-Content SHA256SUMS-windows
 
       - name: Upload artifact
-        if: env.build_ok == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: eunifyer-office-windows-${{ steps.ver.outputs.version }}
           path: |
-            dist/*windows*.zip
-            dist/*windows*.msi
-            dist/SHA256SUMS-windows
+            D:/lo/dist/*windows*.zip
+            D:/lo/dist/SHA256SUMS-windows
           retention-days: 30
 
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: D:\ccache
+          key: ccache-windows-${{ steps.ver.outputs.lo_ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Upload build logs on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          if (Test-Path build.log) { Get-Content build.log -Tail 300 | Set-Content build-log-tail.txt }
+          if (Test-Path libreoffice/config.log) { Copy-Item libreoffice/config.log config.log }
+        working-directory: D:/lo
+
+      - name: Upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eunifyer-office-windows-logs-${{ github.run_id }}
+          path: |
+            D:/lo/build-log-tail.txt
+            D:/lo/config.log
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Publish to eunify-office-dist
-        if: ${{ env.build_ok == 'true' && startsWith(github.ref, 'refs/tags/v') && env.OFFICE_DIST_TOKEN != '' }}
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          OFFICE_DIST_TOKEN: ${{ secrets.OFFICE_DIST_TOKEN }}
         uses: softprops/action-gh-release@v2
         with:
           repository: EUnifyer/eunify-office-dist
@@ -97,6 +132,5 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: EUnifyer Office ${{ github.ref_name }}
           files: |
-            dist/*windows*.zip
-            dist/*windows*.msi
-            dist/SHA256SUMS-windows
+            D:/lo/dist/*windows*.zip
+            D:/lo/dist/SHA256SUMS-windows
