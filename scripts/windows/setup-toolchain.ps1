@@ -63,13 +63,19 @@ if (-not (Test-Path "$CygwinRoot\bin\bash.exe")) {
 if (-not (Test-Path "$CygwinRoot\bin\bash.exe")) { throw "Cygwin bash.exe missing after setup" }
 Write-Host ">> Cygwin: $CygwinRoot"
 
-# --- Native Python 3.13.3 (full installer, includes pip) ---
+# --- Native Python 3.13.3 (embeddable zip; the MSI installer fails with
+# 1603 on the runner) ---
 if (-not (Test-Path "$PythonDir\python.exe")) {
-    $exe = "D:\tools\python-3.13.3-amd64.exe"
-    Download-Verified "https://www.python.org/ftp/python/3.13.3/python-3.13.3-amd64.exe" $exe "698f2df46e1a3dd92f393458eea77bd94ef5ff21f0d5bf5cf676f3d28a9b4b6c"
-    $py = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList @("/quiet", "InstallAllUsers=1", "TargetDir=$PythonDir", "Include_pip=1", "Include_test=0", "PrependPath=0")
-    Write-Host "Python installer exit: $($py.ExitCode)"
-    if ($py.ExitCode -ne 0) { throw "Python installer failed: $($py.ExitCode)" }
+    $zip = "D:\tools\python-3.13.3-embed-amd64.zip"
+    Download-Verified "https://www.python.org/ftp/python/3.13.3/python-3.13.3-embed-amd64.zip" $zip "59ff76e16e6597de47474fb22be69e7191a89116910d728ab735079b078e52db"
+    Expand-Archive -Path $zip -DestinationPath $PythonDir -Force
+    # Embeddable python ships without pip; bootstrap it via ensurepip, with
+    # get-pip.py as fallback.
+    & "$PythonDir\python.exe" -m ensurepip --default-pip 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$PythonDir\Scripts\pip.exe")) {
+        Invoke-WebRequest -Uri "https://bootstrap.pypa.io/get-pip.py" -OutFile "D:\tools\get-pip.py"
+        & "$PythonDir\python.exe" "D:\tools\get-pip.py"
+    }
 }
 & "$PythonDir\python.exe" -m pip install --disable-pip-version-check "pip==25.1.1" "meson==1.9.0" "ninja==1.13.1"
 if (-not (Test-Path "$PythonDir\Scripts\meson.exe")) { throw "meson.exe missing after pip install" }
