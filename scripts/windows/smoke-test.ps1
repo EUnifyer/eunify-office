@@ -30,13 +30,13 @@ Get-Content "$env:TEMP\smoke-version.out"
 $work = Join-Path $env:RUNNER_TEMP "eunifyer-smoke"
 if (Test-Path $work) { Remove-Item $work -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $work | Out-Null
-$profile = Join-Path $work "profile"
-$input = Join-Path $work "hello.txt"
-Set-Content $input "EUnifyer Office smoke test.`nSecond line." -Encoding ascii
-$profileArg = "-env:UserInstallation=file:///$($profile -replace '\\','/')"
+$userDir = Join-Path $work "profile"
+$sample = Join-Path $work "hello.txt"
+Set-Content $sample "EUnifyer Office smoke test.`nSecond line." -Encoding ascii
+$userInstall = "-env:UserInstallation=file:///$($userDir -replace '\\','/')"
 
-Invoke-WithTimeout -Arguments @("--headless", $profileArg, "--norestore", "--convert-to", "pdf", "--outdir", $work, $input) -Label pdf
-Invoke-WithTimeout -Arguments @("--headless", $profileArg, "--norestore", "--convert-to", "docx", "--outdir", $work, $input) -Label docx
+Invoke-WithTimeout -Arguments @("--headless", $userInstall, "--norestore", "--convert-to", "pdf", "--outdir", $work, $sample) -Label pdf
+Invoke-WithTimeout -Arguments @("--headless", $userInstall, "--norestore", "--convert-to", "docx", "--outdir", $work, $sample) -Label docx
 
 foreach ($out in @("hello.pdf", "hello.docx")) {
     $f = Join-Path $work $out

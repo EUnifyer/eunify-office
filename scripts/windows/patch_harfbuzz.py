@@ -75,7 +75,6 @@ def main(argv):
     if setup_idx < 2 or pkgpath_anchor not in out[setup_idx - 2] or "PYTHONWARNINGS=" not in out[setup_idx - 1]:
         fail("PKG_CONFIG_PATH/PYTHONWARNINGS lines not directly above $(MESON) setup")
     preamble = (
-        f'\t\t# {MARKER}: native Windows meson/ninja/pkgconf (see docs/WINDOWS-BUILD.md#4)\n'
         f'\t\tfind . -name "*.py" -exec chmod +x {{}} + && export PATH="{tools_cyg}:$$PATH:/usr/bin" '
         f'&& export CC=cl && export CXX=cl && export INCLUDE="$(gb_ExternalProject_INCLUDE)" '
         f'&& export PKG_CONFIG={tools_win.replace(chr(92), "/")}/pkgconf-2.4.3.exe '
@@ -89,6 +88,8 @@ def main(argv):
         fail("compile anchor not unique after setup replacement")
     text = text.replace(compile_anchor, f"{meson_cyg} compile -C builddir libs")
 
+    # At the end of the file: a comment inside the recipe would cut the call short.
+    text = text.rstrip("\n") + f"\n\n# {MARKER}: native Windows meson/ninja/pkgconf (docs/WINDOWS-BUILD.md, section 4)\n"
     if MARKER not in text or "$(MESON) setup" in text:
         fail("post-patch sanity check failed")
     with open(path, "w", encoding="utf-8", newline="\n") as fh:

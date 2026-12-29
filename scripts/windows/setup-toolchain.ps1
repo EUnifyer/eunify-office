@@ -91,10 +91,7 @@ if (-not (Test-Path "$PythonDir\Scripts\ninja.exe")) { throw "ninja.exe missing 
 Write-Host ">> Native meson/ninja: $PythonDir\Scripts"
 
 # --- Native pkgconf 2.4.3 (built with native meson + MSVC) ---
-$env:NATIVE_TOOLS_WIN = "D:/nativetools"
-$env:NATIVE_PYTHON_WIN = "D:/python313"
-& "$CygwinRoot\bin\bash.exe" --login -c "cd /cygdrive/d/lo && ./scripts/windows/build-native-pkgconf.sh"
-if ($LASTEXITCODE -ne 0) { throw "build-native-pkgconf.sh failed: $LASTEXITCODE" }
+& "$PSScriptRoot\build-native-pkgconf.ps1" -VsPath $vsPath -ToolsDir $ToolsDir -PythonDir $PythonDir
 if (-not (Test-Path "$ToolsDir\pkgconf-2.4.3.exe")) { throw "pkgconf-2.4.3.exe missing after build" }
 
 # --- Native ccache (MSVC support; configure auto-detects it from PATH) ---
@@ -107,7 +104,7 @@ if (-not (Test-Path "$ToolsDir\ccache.exe")) {
 $env:CCACHE_DIR = "D:\ccache"
 New-Item -ItemType Directory -Force -Path $env:CCACHE_DIR | Out-Null
 & "$ToolsDir\ccache.exe" --version | Select-Object -First 1
-& "$ToolsDir\ccache.exe" --set-config max_size=20G
+& "$ToolsDir\ccache.exe" --set-config max_size=5G
 & "$ToolsDir\ccache.exe" --set-config base_dir=D:/lo
 
 # Report every missing tool together instead of stopping at the first one.

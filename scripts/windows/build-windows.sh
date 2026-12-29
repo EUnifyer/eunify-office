@@ -20,16 +20,15 @@ export SKIP_BRAND=1
 export PATH="/cygdrive/d/nativetools:/cygdrive/c/Program Files/LLVM/bin:$PATH"
 
 # Clear zero-byte objects left by an interrupted prior run (LNK1136).
-if [ -d libreoffice/CxxObject ]; then
-    find libreoffice/CxxObject -name '*.o' -size 0 -delete 2>/dev/null || true
+if [ -d libreoffice/workdir/CxxObject ]; then
+    find libreoffice/workdir/CxxObject -name '*.o' -size 0 -delete 2>/dev/null || true
 fi
 
 mkdir -p "$(dirname "$CCACHE_DIR")"
-ccache --set-config max_size=20G 2>/dev/null || true
+ccache --set-config max_size=5G 2>/dev/null || true
 
 # timeout is Cygwin coreutils; 19200s = 320 minutes. Suspend set -e around
 # the pipeline so PIPESTATUS is captured on failure instead of exiting.
-set -e
 set +e
 timeout -k 60 19200 ./scripts/build.sh "$JOBS" 2>&1 | tee build.log
 BUILD_RC=${PIPESTATUS[0]}
