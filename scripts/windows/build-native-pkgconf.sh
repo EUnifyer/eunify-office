@@ -39,11 +39,14 @@ if [ ! -x "$TOOLS_CYG/pkgconf-2.4.3.exe" ]; then
     fi
     [ -n "$_vcvars" ] && [ -f "$_vcvars" ] || { echo "ERROR: vcvars64.bat not found" >&2; exit 1; }
     printf '@echo off\r\ncall "%s"\r\nset\r\n' "$(cygpath -w "$_vcvars")" > .vcdump.bat
-    # PATH is needed too: ninja (run after meson setup) spawns cl.exe, and
-    # meson --vsenv only fixes the setup process itself.
     while IFS= read -r _l; do
-        _l="${_l%$'\r'}"; case "$_l" in INCLUDE=*|LIB=*|PATH=*) export "$_l" ;; esac
+        _l="${_l%$'\r'}"; case "$_l" in INCLUDE=*|LIB=*) export "$_l" ;; esac
     done < <(cmd /c "$(cygpath -w "$(pwd)")\\.vcdump.bat" 2>/dev/null)
+    # ninja (run after meson setup) spawns cl.exe, and meson --vsenv only
+    # fixes the setup process itself. Prepend just the VC bin dir so the
+    # Cygwin PATH (rm, tar, ...) survives.
+    _vcbin="$(dirname "$(dirname "$(dirname "$_vcvars")")")/bin/Hostx64/x64"
+    [ -x "$_vcbin/cl.exe" ] && export PATH="$_vcbin:$PATH" || { echo "ERROR: cl.exe not found in $_vcbin" >&2; exit 1; }
     rm -f .vcdump.bat
 
     export CC=cl CXX=cl
