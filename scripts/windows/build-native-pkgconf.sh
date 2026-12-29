@@ -45,7 +45,9 @@ if [ ! -x "$TOOLS_CYG/pkgconf-2.4.3.exe" ]; then
     rm -f .vcdump.bat
 
     export CC=cl CXX=cl
-    "$(cygpath -u "$MESON_EXE")" setup _bn --buildtype=release -Dtests=disabled
+    # --vsenv imports the full MSVC environment (incl. PATH to cl.exe) itself;
+    # the INCLUDE/LIB dump above alone leaves cl unfindable.
+    "$(cygpath -u "$MESON_EXE")" setup --vsenv _bn --buildtype=release -Dtests=disabled
     "$(cygpath -u "$NINJA_EXE")" -C _bn pkgconf.exe
     cp _bn/pkgconf.exe "$TOOLS_CYG/pkgconf-2.4.3.exe"
     # The built DLL (if any) must sit next to the .exe.
