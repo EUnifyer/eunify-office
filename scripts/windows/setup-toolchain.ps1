@@ -51,8 +51,14 @@ if (-not (Test-Path "$CygwinRoot\bin\bash.exe")) {
     # over HTTPS from cygwin.com only, and the install is verified below.
     Invoke-WebRequest -Uri "https://www.cygwin.com/setup-x86_64.exe" -OutFile $setup
     Write-Host ">> Installing Cygwin (this takes several minutes)..."
-    & $setup -q -n -N -d -B -R $CygwinRoot -s https://mirrors.kernel.org/sourceware/cygwin/ -l "$CygwinRoot\packages" -P autoconf,automake,bison,flex,gcc-g++,gdb,git,gnupg2,gperf,make,nasm,openssl,perl,perl-Archive-Zip,pkg-config,python3,python39,unzip,wget,zip,zstd,m4,patch,diffutils,findutils,file,dos2unix,meson,ninja --no-shortcuts
-    if ($LASTEXITCODE -ne 0) { throw "Cygwin setup failed: $LASTEXITCODE" }
+    # setup-x86_64.exe can return while its child still installs; wait on it.
+    $p = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList @(
+        "-q", "-n", "-N", "-d", "-B", "-R", $CygwinRoot,
+        "-s", "https://mirrors.kernel.org/sourceware/cygwin/",
+        "-l", "$CygwinRoot\packages",
+        "-P", "autoconf,automake,bison,flex,gcc-g++,gdb,git,gnupg2,gperf,make,nasm,openssl,perl,perl-Archive-Zip,pkg-config,python3,python39,unzip,wget,zip,zstd,m4,patch,diffutils,findutils,file,dos2unix,meson,ninja",
+        "--no-shortcuts")
+    if ($p.ExitCode -ne 0) { throw "Cygwin setup failed: $($p.ExitCode)" }
 }
 if (-not (Test-Path "$CygwinRoot\bin\bash.exe")) { throw "Cygwin bash.exe missing after setup" }
 Write-Host ">> Cygwin: $CygwinRoot"
