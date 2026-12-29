@@ -104,9 +104,24 @@ if (-not (Test-Path "$ToolsDir\ccache.exe")) {
     Expand-Archive -Path $zip -DestinationPath "D:\tools\ccache" -Force
     Copy-Item -Path "D:\tools\ccache\ccache-4.11.2-windows-x86_64\ccache.exe" -Destination "$ToolsDir\ccache.exe" -Force
 }
+$env:CCACHE_DIR = "D:\ccache"
+New-Item -ItemType Directory -Force -Path $env:CCACHE_DIR | Out-Null
 & "$ToolsDir\ccache.exe" --version | Select-Object -First 1
 & "$ToolsDir\ccache.exe" --set-config max_size=20G
 & "$ToolsDir\ccache.exe" --set-config base_dir=D:/lo
+
+# Report every missing tool together instead of stopping at the first one.
+$missing = @()
+if (-not $vsPath) { $missing += "VS 2022 with VC ATL" }
+if (-not (Test-Path "C:\Program Files\LLVM\bin\clang-cl.exe")) { $missing += "clang-cl.exe" }
+if (-not (Test-Path "$CygwinRoot\bin\bash.exe")) { $missing += "Cygwin bash.exe" }
+if (-not (Test-Path "$CygwinRoot\bin\nasm.exe")) { $missing += "Cygwin nasm" }
+if (-not (Test-Path "$PythonDir\python.exe")) { $missing += "native python.exe" }
+if (-not (Test-Path "$PythonDir\Scripts\meson.exe")) { $missing += "native meson.exe" }
+if (-not (Test-Path "$PythonDir\Scripts\ninja.exe")) { $missing += "native ninja.exe" }
+if (-not (Test-Path "$ToolsDir\pkgconf-2.4.3.exe")) { $missing += "native pkgconf-2.4.3.exe" }
+if (-not (Test-Path "$ToolsDir\ccache.exe")) { $missing += "native ccache.exe" }
+if ($missing.Count) { throw "Toolchain incomplete, missing: $($missing -join ', ')" }
 
 "CCACHE_DIR=D:/ccache" >> $env:GITHUB_ENV
 "NATIVE_MESON=D:/python313/Scripts/meson.exe" >> $env:GITHUB_ENV

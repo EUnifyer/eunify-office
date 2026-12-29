@@ -22,9 +22,12 @@ if [ ! -x "$TOOLS_CYG/pkgconf-2.4.3.exe" ]; then
         curl -fsSL -o "pkgconf-${PKGCONF_VERSION}.tar.gz" "$ARCHIVE_URL"
     fi
     echo "${ARCHIVE_SHA256}  pkgconf-${PKGCONF_VERSION}.tar.gz" | sha256sum -c -
-    rm -rf "pkgconf-${PKGCONF_VERSION}" "_bn"
-    tar -xzf "pkgconf-${PKGCONF_VERSION}.tar.gz"
-    cd "pkgconf-${PKGCONF_VERSION}"
+    # GitHub-generated archives use a pkgconf-pkgconf-<ver>/ top folder;
+    # unpack into a folder we create so the name does not matter.
+    rm -rf pkgconf-src _bn
+    mkdir -p pkgconf-src
+    tar -xzf "pkgconf-${PKGCONF_VERSION}.tar.gz" --strip-components=1 -C pkgconf-src
+    cd pkgconf-src
 
     # Import MSVC INCLUDE/LIB (meson --vsenv also does this, but the
     # configure probe below is run by cl directly).

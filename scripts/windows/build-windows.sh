@@ -27,10 +27,13 @@ fi
 mkdir -p "$(dirname "$CCACHE_DIR")"
 ccache --set-config max_size=20G 2>/dev/null || true
 
-# timeout is Cygwin coreutils; 19200s = 320 minutes.
-set -o pipefail
+# timeout is Cygwin coreutils; 19200s = 320 minutes. Suspend set -e around
+# the pipeline so PIPESTATUS is captured on failure instead of exiting.
+set -e
+set +e
 timeout -k 60 19200 ./scripts/build.sh "$JOBS" 2>&1 | tee build.log
 BUILD_RC=${PIPESTATUS[0]}
+set -e
 if [ "$BUILD_RC" -eq 124 ]; then
     echo "ERROR: build timed out at 320 minutes; rerun to resume from the ccache." >&2
 fi
