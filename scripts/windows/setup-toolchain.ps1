@@ -67,8 +67,9 @@ Write-Host ">> Cygwin: $CygwinRoot"
 if (-not (Test-Path "$PythonDir\python.exe")) {
     $exe = "D:\tools\python-3.13.3-amd64.exe"
     Download-Verified "https://www.python.org/ftp/python/3.13.3/python-3.13.3-amd64.exe" $exe "698f2df46e1a3dd92f393458eea77bd94ef5ff21f0d5bf5cf676f3d28a9b4b6c"
-    & $exe /quiet InstallAllUsers=1 TargetDir=$PythonDir Include_pip=1 Include_test=0 PrependPath=0
-    if ($LASTEXITCODE -ne 0) { throw "Python installer failed: $LASTEXITCODE" }
+    $py = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList @("/quiet", "InstallAllUsers=1", "TargetDir=$PythonDir", "Include_pip=1", "Include_test=0", "PrependPath=0")
+    Write-Host "Python installer exit: $($py.ExitCode)"
+    if ($py.ExitCode -ne 0) { throw "Python installer failed: $($py.ExitCode)" }
 }
 & "$PythonDir\python.exe" -m pip install --disable-pip-version-check "pip==25.1.1" "meson==1.9.0" "ninja==1.13.1"
 if (-not (Test-Path "$PythonDir\Scripts\meson.exe")) { throw "meson.exe missing after pip install" }
