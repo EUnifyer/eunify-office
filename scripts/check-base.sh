@@ -19,15 +19,21 @@ fail() { echo "ERROR: $*" >&2; exit 1; }
 
 # 26.8.4.1 -> 26.8.4; the last component is ours to bump between rebuilds.
 release="${LO_VERSION%.*}"
-case "$VERSION" in
-    "$release".*) ;;
-    *) fail "version ${VERSION} does not match LibreOffice ${LO_VERSION}; expected ${release}.N" ;;
+revision="${VERSION#"$release".}"
+case "$revision" in
+    "$VERSION" | "" | *[!0-9]*)
+        fail "version ${VERSION} does not match LibreOffice ${LO_VERSION}; expected ${release}.N" ;;
 esac
 
-# versionrc (Linux, macOS) or version.ini (Windows)
-rc="$(find "$INSTDIR" \( -name versionrc -o -name version.ini \) -type f 2>/dev/null | head -1)"
-[ -n "$rc" ] || fail "no versionrc/version.ini under ${INSTDIR}"
-buildid="$(sed -n 's/^buildid=//p' "$rc" | tr -d '\r')"
-[ "$buildid" = "$LO_REF" ] || fail "${rc} was built from ${buildid:-unknown}, expected ${LO_REF}"
+# versionrc (Linux, macOS) or version.ini (Windows). macOS ships several app
+# bundles, each with its own copy, so every one of them has to match.
+[ -d "$INSTDIR" ] || fail "${INSTDIR} does not exist; run scripts/build.sh first"
+found=0
+while IFS= read -r rc; do
+    found=$((found + 1))
+    buildid="$(sed -n 's/^buildid=//p' "$rc" | tr -d '\r')"
+    [ "$buildid" = "$LO_REF" ] || fail "${rc} was built from ${buildid:-unknown}, expected ${LO_REF}"
+done < <(find "$INSTDIR" \( -name versionrc -o -name version.ini \) -type f)
+[ "$found" -gt 0 ] || fail "no versionrc/version.ini under ${INSTDIR}"
 
 echo ">> Base verified: LibreOffice ${LO_VERSION}, commit ${LO_REF}"

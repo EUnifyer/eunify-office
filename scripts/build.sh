@@ -23,10 +23,14 @@ echo "========================================"
 source "${ROOT_DIR}/config/libreoffice.env"
 if [ "$SKIP_CLONE" != "true" ] && [ ! -d "$LO_DIR" ]; then
     echo ">> Fetching LibreOffice ${LO_VERSION} (${LO_REF})..."
-    git init -q "$LO_DIR"
-    git -C "$LO_DIR" remote add origin "$LO_REPO"
-    git -C "$LO_DIR" fetch --depth 1 origin "$LO_REF"
-    git -C "$LO_DIR" checkout -q -b "$LO_BRANCH" FETCH_HEAD
+    # Fetch beside the target so an interrupted download never looks complete.
+    LO_TMP="${LO_DIR}.fetching"
+    rm -rf "$LO_TMP"
+    git init -q "$LO_TMP"
+    git -C "$LO_TMP" remote add origin "$LO_REPO"
+    git -C "$LO_TMP" fetch --depth 1 origin "$LO_REF"
+    git -C "$LO_TMP" checkout -q -b "$LO_BRANCH" FETCH_HEAD
+    mv "$LO_TMP" "$LO_DIR"
 fi
 
 cd "$LO_DIR"
@@ -37,6 +41,12 @@ LO_HEAD="$(git rev-parse HEAD)"
 if [ "$LO_HEAD" != "$LO_REF" ] && [ "${ALLOW_UNPINNED:-0}" != "1" ]; then
     echo "ERROR: ${LO_DIR} is at ${LO_HEAD}, expected ${LO_REF} (LibreOffice ${LO_VERSION})." >&2
     echo "Move that directory away and run again, or set ALLOW_UNPINNED=1 for local development." >&2
+    exit 1
+fi
+# Ties LO_REF to LO_VERSION: updating only one of them must not pass.
+if ! grep -qF "AC_INIT([LibreOffice],[${LO_VERSION}]," configure.ac; then
+    echo "ERROR: ${LO_REF} is not LibreOffice ${LO_VERSION}: $(grep -m1 '^AC_INIT' configure.ac)" >&2
+    echo "Update LO_VERSION and LO_REF together in config/libreoffice.env." >&2
     exit 1
 fi
 

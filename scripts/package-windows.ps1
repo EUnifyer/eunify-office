@@ -43,7 +43,7 @@ Get-Content (Join-Path $RootDir "config\libreoffice.env") |
     Where-Object { $_ -match '^(\w+)=(.*)$' } |
     ForEach-Object { $null = $_ -match '^(\w+)=(.*)$'; $Lo[$Matches[1]] = $Matches[2].Trim() }
 $Release = $Lo.LO_VERSION -replace '\.\d+$', ''
-if (-not $Version.StartsWith("$Release.")) {
+if ($Version -notmatch "^$([regex]::Escape($Release))\.\d+$") {
     Write-Error "Version $Version does not match LibreOffice $($Lo.LO_VERSION); expected $Release.N"
 }
 $BuildId = (Select-String -Path (Join-Path $InstDir "program\version.ini") -Pattern '^buildid=(.*)$').Matches[0].Groups[1].Value.Trim()
