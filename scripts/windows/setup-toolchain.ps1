@@ -83,7 +83,7 @@ if (-not (Test-Path "$PythonDir\python.exe")) {
         & "$PythonDir\python.exe" "D:\tools\get-pip.py"
     }
 }
-& "$PythonDir\Scripts\pip.exe" install --disable-pip-version-check "pip==25.1.1" "meson==1.9.0" "ninja==1.13.1"
+& "$PythonDir\Scripts\pip.exe" install --disable-pip-version-check "pip==25.1.1" "meson==1.9.0" "ninja==1.13.2"
 if (-not (Test-Path "$PythonDir\Scripts\meson.exe")) { throw "meson.exe missing after pip install" }
 if (-not (Test-Path "$PythonDir\Scripts\ninja.exe")) { throw "ninja.exe missing after pip install" }
 Write-Host ">> Native meson/ninja: $PythonDir\Scripts"
