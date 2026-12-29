@@ -70,14 +70,20 @@ if (-not (Test-Path "$PythonDir\python.exe")) {
     Download-Verified "https://www.python.org/ftp/python/3.13.3/python-3.13.3-embed-amd64.zip" $zip "59ff76e16e6597de47474fb22be69e7191a89116910d728ab735079b078e52db"
     Expand-Archive -Path $zip -DestinationPath $PythonDir -Force
     # Embeddable python ships without pip; bootstrap it via ensurepip, with
-    # get-pip.py as fallback.
+    # get-pip.py as fallback. The shipped python313._pth does not include
+    # Lib\site-packages, so `python -m pip` cannot see what pip installs;
+    # add the path before installing anything.
+    $pth = Get-ChildItem "$PythonDir\python3*._pth" | Select-Object -First 1
+    if ($pth -and -not (Select-String -Path $pth.FullName -SimpleMatch "Lib\site-packages" -Quiet)) {
+        Add-Content -Path $pth.FullName -Value "Lib\site-packages"
+    }
     & "$PythonDir\python.exe" -m ensurepip --default-pip 2>$null
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$PythonDir\Scripts\pip.exe")) {
         Invoke-WebRequest -Uri "https://bootstrap.pypa.io/get-pip.py" -OutFile "D:\tools\get-pip.py"
         & "$PythonDir\python.exe" "D:\tools\get-pip.py"
     }
 }
-& "$PythonDir\python.exe" -m pip install --disable-pip-version-check "pip==25.1.1" "meson==1.9.0" "ninja==1.13.1"
+& "$PythonDir\Scripts\pip.exe" install --disable-pip-version-check "pip==25.1.1" "meson==1.9.0" "ninja==1.13.1"
 if (-not (Test-Path "$PythonDir\Scripts\meson.exe")) { throw "meson.exe missing after pip install" }
 if (-not (Test-Path "$PythonDir\Scripts\ninja.exe")) { throw "ninja.exe missing after pip install" }
 Write-Host ">> Native meson/ninja: $PythonDir\Scripts"
