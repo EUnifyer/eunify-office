@@ -31,8 +31,10 @@ jobs:
         run: |
           $dest = "D:\lo"
           if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
-          & robocopy $env:GITHUB_WORKSPACE $dest /MIR /NFL /NDL /NJH /NJS /NP
-          if ($LASTEXITCODE -gt 1) { throw "robocopy failed: $LASTEXITCODE" }
+          & robocopy $env:GITHUB_WORKSPACE $dest /MIR /XD .git /NFL /NDL /NJH /NJS /NP
+          $rc = $LASTEXITCODE
+          Write-Host "robocopy exit: $rc (0-7 = success)"
+          if ($rc -ge 8) { throw "robocopy failed: $rc" }
           if (-not (Test-Path "$dest\config\libreoffice.env")) { throw "checkout move did not land at $dest" }
 
       - name: Resolve version
