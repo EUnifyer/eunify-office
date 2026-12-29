@@ -30,6 +30,16 @@ jobs:
             *) echo "version=${LO_VERSION}" >> "$GITHUB_OUTPUT" ;;
           esac
 
+      - name: Runner capacity
+        shell: pwsh
+        run: |
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name,@{n='FreeGB';e={[int]($_.Free/1GB)}},@{n='UsedGB';e={[int]($_.Used/1GB)}} -AutoSize
+          Get-CimInstance Win32_ComputerSystem | Format-List NumberOfLogicalProcessors,@{n='RamGB';e={[int]($_.TotalPhysicalMemory/1GB)}}
+          (Get-CimInstance Win32_Processor).Name
+          $env:PROCESSOR_ARCHITECTURE; $env:GITHUB_WORKSPACE
+          & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -products * -requires Microsoft.VisualStudio.Component.VC.ATL -property installationPath
+          Get-Command clang-cl,choco,ccache,sccache,pkg-config -ErrorAction SilentlyContinue | Format-Table Name,Source -AutoSize
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
