@@ -1,0 +1,3 @@
+# Sourced by bash on every platform, including Cygwin.
+*.sh text eol=lf
+config/libreoffice.env text eol=lf

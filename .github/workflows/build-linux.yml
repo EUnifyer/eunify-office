@@ -21,7 +21,13 @@ jobs:
 
       - name: Resolve version
         id: ver
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+        run: |
+          # Tags carry the release version; other runs build the pinned base.
+          source config/libreoffice.env
+          case "$GITHUB_REF" in
+            refs/tags/v*) echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT" ;;
+            *) echo "version=${LO_VERSION}" >> "$GITHUB_OUTPUT" ;;
+          esac
 
       - name: Install build dependencies
         run: |

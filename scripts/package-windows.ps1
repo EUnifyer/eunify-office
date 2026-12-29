@@ -36,6 +36,22 @@ if (-not (Test-Path (Join-Path $InstDir "program"))) {
     Write-Error "instdir\program not found at $InstDir — build EUnifyer Office first."
 }
 
+# Same check as scripts/check-base.sh: the released version must match the
+# LibreOffice source compiled into the binaries.
+$Lo = @{}
+Get-Content (Join-Path $RootDir "config\libreoffice.env") |
+    Where-Object { $_ -match '^(\w+)=(.*)$' } |
+    ForEach-Object { $null = $_ -match '^(\w+)=(.*)$'; $Lo[$Matches[1]] = $Matches[2].Trim() }
+$Release = $Lo.LO_VERSION -replace '\.\d+$', ''
+if (-not $Version.StartsWith("$Release.")) {
+    Write-Error "Version $Version does not match LibreOffice $($Lo.LO_VERSION); expected $Release.N"
+}
+$BuildId = (Select-String -Path (Join-Path $InstDir "program\version.ini") -Pattern '^buildid=(.*)$').Matches[0].Groups[1].Value.Trim()
+if ($BuildId -ne $Lo.LO_REF) {
+    Write-Error "instdir was built from $BuildId, expected $($Lo.LO_REF)"
+}
+Write-Host ">> Base verified: LibreOffice $($Lo.LO_VERSION), commit $BuildId"
+
 if (Test-Path $StageDir) { Remove-Item -Recurse -Force $StageDir }
 New-Item -ItemType Directory -Force -Path $AppStage | Out-Null
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null

@@ -34,6 +34,8 @@ if [ ! -d "$INSTDIR/program" ]; then
     exit 1
 fi
 
+"${SCRIPT_DIR}/check-base.sh" "$VERSION" "$INSTDIR"
+
 rm -rf "$STAGE_DIR"
 mkdir -p "$PAYLOAD_DIR"
 mkdir -p "$OUTPUT_DIR"

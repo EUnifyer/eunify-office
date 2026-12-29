@@ -27,6 +27,23 @@ brew install autoconf automake gperf openjdk@17
 libreoffice/instdir/program/soffice
 ```
 
+## Updating LibreOffice
+
+`config/libreoffice.env` pins the exact LibreOffice commit that every build
+uses. The first three parts of an EUnifyer Office version always equal the
+LibreOffice release it is built from: `26.8.4.x` contains every fix in
+LibreOffice 26.8.4. The packaging scripts read the build ID from the binaries and
+stop when it does not match.
+
+1. In [EUnifyer/libreoffice-core](https://github.com/EUnifyer/libreoffice-core),
+   create `eunifyer/<release>` from the upstream tag `libreoffice-<release>.<n>`
+   and cherry-pick our commits from the previous `eunifyer/*` branch.
+2. Set `LO_BRANCH`, `LO_VERSION` and `LO_REF` in `config/libreoffice.env`.
+3. Build, test and tag `v<release>.<n>`.
+
+Check the [LibreOffice security advisories](https://www.libreoffice.org/about-us/security/security-advisories/)
+at every upstream release.
+
 ## What This Repo Contains
 
 - `config/` — Default settings (NotebookBar, OOXML save format, auto-save)

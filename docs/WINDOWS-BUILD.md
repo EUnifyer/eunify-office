@@ -179,7 +179,8 @@ export PKG_CONFIG=/usr/bin/pkgconf
 ./scripts/build.sh
 ```
 
-This clones `libreoffice-core`, configures, and compiles `libreoffice/instdir`
+This fetches the `libreoffice-core` commit pinned in `config/libreoffice.env`,
+configures, and compiles `libreoffice/instdir`
 (~50 min on 16 cores). If a re-run hits `LNK1136: invalid or corrupt file`,
 delete zero-byte objects from an interrupted prior run:
 `find workdir/CxxObject -name '*.o' -size 0 -delete`.
@@ -197,16 +198,19 @@ INST=libreoffice/instdir
 cp branding/fonts/*.ttf            "$INST/share/fonts/truetype/"
 cp -R extensions/auth-gate         "$INST/share/extensions/auth-gate"
 cp branding/templates/*.ot?        "$INST/share/template/common/eunifyer/"
-echo "26.8.0.0" > "$INST/version"      # read by eunify-desktop's office.rs
+VERSION=26.8.4.1                    # must match config/libreoffice.env
+echo "$VERSION" > "$INST/version"      # read by eunify-desktop's office.rs
 ```
 (Start Center layout + DM Sans *default* are compiled into the fork already; the
 font files above make DM Sans actually render.)
 
-Package a portable `.zip` with a clean top folder:
+Package a portable `.zip` with a clean top folder. `check-base.sh` stops when the
+binaries were not built from the pinned LibreOffice source:
 
 ```bash
+./scripts/check-base.sh "$VERSION"
 cd libreoffice && mv instdir "EUnifyer Office"
-/usr/bin/zip -r -q -1 /cygdrive/c/EUnifyer-Office-26.8.0.0-windows-x64.zip "EUnifyer Office"
+/usr/bin/zip -r -q -1 /cygdrive/c/EUnifyer-Office-$VERSION-windows-x64.zip "EUnifyer Office"
 mv "EUnifyer Office" instdir
 ```
 > `scripts/package-windows.ps1` (WiX `.msi`) parses cleanly under PowerShell 7
@@ -279,8 +283,8 @@ for `%ProgramFiles%\EUnifyer Office` (or their unzipped folder) and turning off
 ## 7. Publish
 
 ```bash
-gh release upload v26.8.0.0 \
-  EUnifyer-Office-26.8.0.0-windows-x64.zip SHA256SUMS-windows \
+gh release upload "v$VERSION" \
+  "EUnifyer-Office-$VERSION-windows-x64.zip" SHA256SUMS-windows \
   --repo EUnifyer/eunify-office-dist --clobber
 ```
 

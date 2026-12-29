@@ -18,13 +18,27 @@ echo "========================================"
 echo " EUnifyer — Build"
 echo "========================================"
 
-# 1. Clone LibreOffice if not present
+# 1. Fetch the pinned LibreOffice source if not present
+# shellcheck source=../config/libreoffice.env
+source "${ROOT_DIR}/config/libreoffice.env"
 if [ "$SKIP_CLONE" != "true" ] && [ ! -d "$LO_DIR" ]; then
-    echo ">> Cloning LibreOffice core..."
-    git clone --depth 1 https://github.com/EUnifyer/libreoffice-core.git "$LO_DIR"
+    echo ">> Fetching LibreOffice ${LO_VERSION} (${LO_REF})..."
+    git init -q "$LO_DIR"
+    git -C "$LO_DIR" remote add origin "$LO_REPO"
+    git -C "$LO_DIR" fetch --depth 1 origin "$LO_REF"
+    git -C "$LO_DIR" checkout -q -b "$LO_BRANCH" FETCH_HEAD
 fi
 
 cd "$LO_DIR"
+
+# A tree left over from an earlier release would build old code under a new
+# version number. Set ALLOW_UNPINNED=1 only for local development.
+LO_HEAD="$(git rev-parse HEAD)"
+if [ "$LO_HEAD" != "$LO_REF" ] && [ "${ALLOW_UNPINNED:-0}" != "1" ]; then
+    echo "ERROR: ${LO_DIR} is at ${LO_HEAD}, expected ${LO_REF} (LibreOffice ${LO_VERSION})." >&2
+    echo "Move that directory away and run again, or set ALLOW_UNPINNED=1 for local development." >&2
+    exit 1
+fi
 
 # Build environment fixups for macOS + Homebrew
 mkdir -p /tmp/lo-build-bin

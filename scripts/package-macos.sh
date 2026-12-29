@@ -35,6 +35,8 @@ sign_app() {
 
 echo ">> Packaging EUnifyer for macOS..."
 
+"${SCRIPT_DIR}/check-base.sh" "$VERSION" "$INSTDIR"
+
 mkdir -p "$OUTPUT_DIR"
 
 # Create .app bundle structure
