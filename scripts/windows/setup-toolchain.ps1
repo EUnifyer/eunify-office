@@ -93,7 +93,7 @@ Write-Host ">> Native meson/ninja: $PythonDir\Scripts"
 # --- Native pkgconf 2.4.3 (built with native meson + MSVC) ---
 $env:NATIVE_TOOLS_WIN = "D:/nativetools"
 $env:NATIVE_PYTHON_WIN = "D:/python313"
-& "$CygwinRoot\bin\bash.exe" --login -c "cd /d/lo && ./scripts/windows/build-native-pkgconf.sh"
+& "$CygwinRoot\bin\bash.exe" --login -c "cd /cygdrive/d/lo && ./scripts/windows/build-native-pkgconf.sh"
 if ($LASTEXITCODE -ne 0) { throw "build-native-pkgconf.sh failed: $LASTEXITCODE" }
 if (-not (Test-Path "$ToolsDir\pkgconf-2.4.3.exe")) { throw "pkgconf-2.4.3.exe missing after build" }
 

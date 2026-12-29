@@ -69,7 +69,7 @@ jobs:
       - name: Build EUnifyer Office
         shell: pwsh
         run: |
-          & "D:\cygwin64\bin\bash.exe" --login -c "cd /d/lo && ./scripts/windows/build-windows.sh --jobs 4"
+          & "D:\cygwin64\bin\bash.exe" --login -c "cd /cygdrive/d/lo && ./scripts/windows/build-windows.sh --jobs 4"
           if ($LASTEXITCODE -ne 0) { throw "Windows build failed: $LASTEXITCODE" }
 
       - name: Brand
@@ -79,7 +79,7 @@ jobs:
       - name: Verify base (check-base.sh)
         shell: pwsh
         run: |
-          & "D:\cygwin64\bin\bash.exe" --login -c "cd /d/lo && ./scripts/check-base.sh '${{ steps.ver.outputs.version }}'"
+          & "D:\cygwin64\bin\bash.exe" --login -c "cd /cygdrive/d/lo && ./scripts/check-base.sh '${{ steps.ver.outputs.version }}'"
           if ($LASTEXITCODE -ne 0) { throw "check-base.sh failed: $LASTEXITCODE" }
 
       - name: Smoke test (soffice --version, headless pdf/docx conversion)

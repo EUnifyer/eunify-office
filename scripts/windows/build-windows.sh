@@ -1,6 +1,6 @@
 #!/bin/bash
 # Cygwin entry point for the Windows build. Run from the repo root (D:/lo)
-# via:  C:\cygwin64\bin\bash.exe --login -c "cd /d/lo && ./scripts/windows/build-windows.sh --jobs 4"
+# via:  C:\cygwin64\bin\bash.exe --login -c "cd /cygdrive/d/lo && ./scripts/windows/build-windows.sh --jobs 4"
 # Stops the build itself at ~320 minutes so the workflow's ccache-save step
 # still runs inside the 360-minute job limit; a rerun restores ccache and
 # resumes. Branding is left to scripts/windows/brand-windows.ps1 (SKIP_BRAND=1).
