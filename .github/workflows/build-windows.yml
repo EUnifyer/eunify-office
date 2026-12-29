@@ -27,6 +27,7 @@ jobs:
       # checkout to the short D:\lo path the build scripts expect.
       - name: Move checkout to D:/lo
         shell: pwsh
+        working-directory: ${{ github.workspace }}
         run: |
           $dest = "D:\lo"
           if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
