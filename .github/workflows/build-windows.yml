@@ -22,8 +22,17 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          path: D:/lo
+
+      # actions/checkout requires a path under GITHUB_WORKSPACE, so move the
+      # checkout to the short D:\lo path the build scripts expect.
+      - name: Move checkout to D:/lo
+        shell: pwsh
+        run: |
+          $dest = "D:\lo"
+          if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
+          & robocopy $env:GITHUB_WORKSPACE $dest /MIR /NFL /NDL /NJH /NJS /NP
+          if ($LASTEXITCODE -gt 1) { throw "robocopy failed: $LASTEXITCODE" }
+          if (-not (Test-Path "$dest\config\libreoffice.env")) { throw "checkout move did not land at $dest" }
 
       - name: Resolve version
         id: ver
@@ -105,10 +114,10 @@ jobs:
       - name: Upload build logs on failure
         if: failure()
         shell: pwsh
+        working-directory: ${{ github.workspace }}
         run: |
-          if (Test-Path build.log) { Get-Content build.log -Tail 300 | Set-Content build-log-tail.txt }
-          if (Test-Path libreoffice/config.log) { Copy-Item libreoffice/config.log config.log }
-        working-directory: D:/lo
+          if (Test-Path D:/lo/build.log) { Get-Content D:/lo/build.log -Tail 300 | Set-Content D:/lo/build-log-tail.txt }
+          if (Test-Path D:/lo/libreoffice/config.log) { Copy-Item D:/lo/libreoffice/config.log D:/lo/config.log }
 
       - name: Upload failure logs
         if: failure()
