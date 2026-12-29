@@ -36,6 +36,7 @@ jobs:
           Write-Host "robocopy exit: $rc (0-7 = success)"
           if ($rc -ge 8) { throw "robocopy failed: $rc" }
           if (-not (Test-Path "$dest\config\libreoffice.env")) { throw "checkout move did not land at $dest" }
+          exit 0
 
       - name: Resolve version
         id: ver
