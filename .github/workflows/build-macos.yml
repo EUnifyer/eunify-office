@@ -43,14 +43,14 @@ jobs:
       - name: Cache ccache
         uses: actions/cache@v4
         with:
-          path: ~/.ccache
+          path: ${{ github.workspace }}/.ccache
           key: ccache-macos-${{ github.sha }}
           restore-keys: ccache-macos-
 
       - name: Build EUnifyer Office
         env:
           SKIP_CLONE: false
-          CCACHE_DIR: ~/.ccache
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
         run: |
           # Arch-agnostic ccache wrappers (arm64 runners use /opt/homebrew).
           export PATH="$(brew --prefix)/opt/ccache/libexec:$PATH"

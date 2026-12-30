@@ -90,6 +90,21 @@ if command -v dpkg-deb >/dev/null 2>&1; then
     DEB_DIR="${STAGE_DIR}/DEBIAN"
     mkdir -p "$DEB_DIR"
     INSTALLED_KB=$(du -sk "$PAYLOAD_DIR" | cut -f1)
+
+    # Work out which system packages our binaries need (X11, GTK, CUPS, ...).
+    # Our own libraries belong to no package, hence --ignore-missing-info; a
+    # library that cannot be found at all still stops the build.
+    SHLIB_DIR="${OUTPUT_DIR}/.shlibdeps"
+    rm -rf "$SHLIB_DIR"
+    mkdir -p "${SHLIB_DIR}/debian"
+    printf 'Source: %s\n\nPackage: %s\nArchitecture: amd64\n' "$PKG_NAME" "$PKG_NAME" > "${SHLIB_DIR}/debian/control"
+    SHLIBS="$(cd "$SHLIB_DIR" && find "${PAYLOAD_DIR}/program" -maxdepth 1 -type f \( -name '*.so' -o -name '*.so.*' -o -name '*.bin' -o -name oosplash \) -exec \
+        dpkg-shlibdeps -O --ignore-missing-info -l"${PAYLOAD_DIR}/program" {} + 2> shlibdeps.log | sed -n 's/^shlibs:Depends=//p')" ||
+        { grep -i error "${SHLIB_DIR}/shlibdeps.log" >&2; exit 1; }
+    rm -rf "$SHLIB_DIR"
+    [ -n "$SHLIBS" ] || { echo "ERROR: could not determine the package dependencies" >&2; exit 1; }
+    echo "   Depends: $SHLIBS"
+
     cat > "${DEB_DIR}/control" << CONTROL
 Package: ${PKG_NAME}
 Version: ${VERSION}
@@ -98,7 +113,7 @@ Priority: optional
 Architecture: amd64
 Maintainer: EUnifyer <support@eunifyer.com>
 Installed-Size: ${INSTALLED_KB}
-Depends: libc6 (>= 2.35)
+Depends: ${SHLIBS}
 Description: EUnifyer Office — native document editing
  Docs, Sheets and Slides with EUnifyer branding, built on LibreOffice.
  Integrates with EUnifyer Desktop for synced document storage.
