@@ -17,6 +17,8 @@ New-Item -ItemType Directory -Force -Path (Join-Path $Inst "share\fonts\truetype
 Copy-Item "$Root\branding\fonts\*.ttf" (Join-Path $Inst "share\fonts\truetype\") -Force
 Copy-Item "$Root\extensions\auth-gate" (Join-Path $Inst "share\extensions\auth-gate") -Recurse -Force
 Copy-Item "$Root\branding\templates\*.ot?" (Join-Path $Inst "share\template\common\eunifyer\") -Force
+# Our defaults: tabbed interface, Office file formats, auto-save, Sora font
+Copy-Item "$Root\config\eunify-defaults.xcd" (Join-Path $Inst "share\registry\") -Force
 # Read by eunify-desktop's office.rs
 Set-Content -Path (Join-Path $Inst "version") -Value $Version -NoNewline
-Write-Host ">> Branding applied (fonts, auth-gate, templates, version=$Version)"
+Write-Host ">> Branding applied (fonts, auth-gate, templates, defaults, version=$Version)"

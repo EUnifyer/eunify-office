@@ -53,6 +53,9 @@ if ($Version) {
     if ($release -ne $Version) { throw "Expected release $Version, the version file says '$release'" }
 }
 
+$defaults = Join-Path (Split-Path -Parent $Program) "share\registry\eunify-defaults.xcd"
+if (-not (Test-Path $defaults)) { throw "Our default settings are missing: $defaults" }
+
 $sample = Join-Path $work "hello.txt"
 Set-Content $sample "EUnifyer Office smoke test.`nSecond line." -Encoding ascii
 foreach ($format in "pdf", "docx") {

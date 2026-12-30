@@ -218,6 +218,7 @@ INST=libreoffice/instdir
 cp branding/fonts/*.ttf            "$INST/share/fonts/truetype/"
 cp -R extensions/auth-gate         "$INST/share/extensions/auth-gate"
 cp branding/templates/*.ot?        "$INST/share/template/common/eunifyer/"
+cp config/eunify-defaults.xcd      "$INST/share/registry/"
 VERSION=26.8.4.1                    # must match config/libreoffice.env
 echo "$VERSION" > "$INST/version"      # read by eunify-desktop's office.rs
 ```
