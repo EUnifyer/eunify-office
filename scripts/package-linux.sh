@@ -20,7 +20,9 @@ ROOT_DIR="$(dirname "$SCRIPT_DIR")"
 LO_DIR="${ROOT_DIR}/libreoffice"
 INSTDIR="${LO_DIR}/instdir"
 OUTPUT_DIR="${ROOT_DIR}/dist"
-VERSION="${1:-1.0.0}"
+# shellcheck source=../config/libreoffice.env
+source "${ROOT_DIR}/config/libreoffice.env"
+VERSION="${1:-$LO_VERSION}"
 
 INSTALL_PREFIX="/opt/eunifyer-office"
 PKG_NAME="eunifyer-office"
@@ -33,6 +35,8 @@ if [ ! -d "$INSTDIR/program" ]; then
     echo "ERROR: ${INSTDIR}/program not found — run scripts/build.sh first" >&2
     exit 1
 fi
+
+"${SCRIPT_DIR}/check-base.sh" "$VERSION" "$INSTDIR"
 
 rm -rf "$STAGE_DIR"
 mkdir -p "$PAYLOAD_DIR"
@@ -88,6 +92,27 @@ if command -v dpkg-deb >/dev/null 2>&1; then
     DEB_DIR="${STAGE_DIR}/DEBIAN"
     mkdir -p "$DEB_DIR"
     INSTALLED_KB=$(du -sk "$PAYLOAD_DIR" | cut -f1)
+
+    # Work out which system packages our binaries need (X11, GTK, CUPS, ...).
+    # Our own libraries belong to no package, hence --ignore-missing-info; a
+    # library that cannot be found at all still stops the build.
+    SHLIB_DIR="${OUTPUT_DIR}/.shlibdeps"
+    rm -rf "$SHLIB_DIR"
+    mkdir -p "${SHLIB_DIR}/debian"
+    printf 'Source: %s\n\nPackage: %s\nArchitecture: amd64\n' "$PKG_NAME" "$PKG_NAME" > "${SHLIB_DIR}/debian/control"
+    # Every program and library, also those of the bundled Python in subfolders.
+    ELF_FILES=()
+    while IFS= read -r -d '' f; do
+        case "$(file -b "$f")" in ELF*"dynamically linked"*) ELF_FILES+=("$f") ;; esac
+    done < <(find "$PAYLOAD_DIR" -type f \( -perm /111 -o -name '*.so' -o -name '*.so.*' \) -print0)
+    [ "${#ELF_FILES[@]}" -gt 0 ] || { echo "ERROR: no program files found in ${PAYLOAD_DIR}" >&2; exit 1; }
+    SHLIBS="$(cd "$SHLIB_DIR" && dpkg-shlibdeps -O --ignore-missing-info -l"${PAYLOAD_DIR}/program" \
+        "${ELF_FILES[@]}" 2> shlibdeps.log | sed -n 's/^shlibs:Depends=//p')" ||
+        { grep -i error "${SHLIB_DIR}/shlibdeps.log" >&2; exit 1; }
+    rm -rf "$SHLIB_DIR"
+    [ -n "$SHLIBS" ] || { echo "ERROR: could not determine the package dependencies" >&2; exit 1; }
+    echo "   Depends: $SHLIBS"
+
     cat > "${DEB_DIR}/control" << CONTROL
 Package: ${PKG_NAME}
 Version: ${VERSION}
@@ -96,7 +121,7 @@ Priority: optional
 Architecture: amd64
 Maintainer: EUnifyer <support@eunifyer.com>
 Installed-Size: ${INSTALLED_KB}
-Depends: libc6 (>= 2.35)
+Depends: ${SHLIBS}
 Description: EUnifyer Office — native document editing
  Docs, Sheets and Slides with EUnifyer branding, built on LibreOffice.
  Integrates with EUnifyer Desktop for synced document storage.

@@ -6,7 +6,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-VERSION="${1:-1.0.0}"
+VERSION="${1:-}"
 
 if command -v pwsh >/dev/null 2>&1; then
     pwsh -File "${SCRIPT_DIR}/package-windows.ps1" -Version "$VERSION"

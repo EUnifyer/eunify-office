@@ -8,7 +8,8 @@ JOBS="${1:---jobs $(sysctl -n hw.ncpu 2>/dev/null || nproc)}"
 SKIP_CLONE="${SKIP_CLONE:-false}"
 
 # macOS ships with BSD make 3.x; LibreOffice needs GNU make >= 4.2
-if command -v gmake &>/dev/null; then
+# On Windows the make on PATH must win (build-windows.sh puts the native one first).
+if [ "$(uname -o 2>/dev/null)" != "Cygwin" ] && command -v gmake &>/dev/null; then
     MAKE=gmake
 else
     MAKE=make
@@ -18,13 +19,37 @@ echo "========================================"
 echo " EUnifyer — Build"
 echo "========================================"
 
-# 1. Clone LibreOffice if not present
+# 1. Fetch the pinned LibreOffice source if not present
+# shellcheck source=../config/libreoffice.env
+source "${ROOT_DIR}/config/libreoffice.env"
 if [ "$SKIP_CLONE" != "true" ] && [ ! -d "$LO_DIR" ]; then
-    echo ">> Cloning LibreOffice core..."
-    git clone --depth 1 https://github.com/EUnifyer/libreoffice-core.git "$LO_DIR"
+    echo ">> Fetching LibreOffice ${LO_VERSION} (${LO_REF})..."
+    # Fetch beside the target so an interrupted download never looks complete.
+    LO_TMP="${LO_DIR}.fetching"
+    rm -rf "$LO_TMP"
+    git init -q "$LO_TMP"
+    git -C "$LO_TMP" remote add origin "$LO_REPO"
+    git -C "$LO_TMP" fetch --depth 1 origin "$LO_REF"
+    git -C "$LO_TMP" checkout -q -b "$LO_BRANCH" FETCH_HEAD
+    mv "$LO_TMP" "$LO_DIR"
 fi
 
 cd "$LO_DIR"
+
+# A tree left over from an earlier release would build old code under a new
+# version number. Set ALLOW_UNPINNED=1 only for local development.
+LO_HEAD="$(git rev-parse HEAD)"
+if [ "$LO_HEAD" != "$LO_REF" ] && [ "${ALLOW_UNPINNED:-0}" != "1" ]; then
+    echo "ERROR: ${LO_DIR} is at ${LO_HEAD}, expected ${LO_REF} (LibreOffice ${LO_VERSION})." >&2
+    echo "Move that directory away and run again, or set ALLOW_UNPINNED=1 for local development." >&2
+    exit 1
+fi
+# Ties LO_REF to LO_VERSION: updating only one of them must not pass.
+if ! grep -qF "AC_INIT([LibreOffice],[${LO_VERSION}]," configure.ac; then
+    echo "ERROR: ${LO_REF} is not LibreOffice ${LO_VERSION}: $(grep -m1 '^AC_INIT' configure.ac)" >&2
+    echo "Update LO_VERSION and LO_REF together in config/libreoffice.env." >&2
+    exit 1
+fi
 
 # Build environment fixups for macOS + Homebrew
 mkdir -p /tmp/lo-build-bin
@@ -58,6 +83,10 @@ if [ ! -f config_host.mk ]; then
     # don't build cleanly under Cygwin+MSVC, and OpenPGP doc encryption isn't
     # essential — disable on Windows while keeping it on mac/Linux.
     WIN_FLAGS=""
+    # Linux: bundle Python. With the system one, the login extension and macros
+    # only work where the build machine's exact Python version is installed.
+    LINUX_FLAGS=""
+    [ "$(uname -s)" = "Linux" ] && LINUX_FLAGS="--enable-python=internal"
     case "$(uname -s)" in
         CYGWIN*|MINGW*|MSYS*)
             # gpg externals fail under Cygwin+MSVC; firebird's build-time tools
@@ -65,7 +94,17 @@ if [ ! -f config_host.mk ]; then
             # on Windows (mac/Linux keep them).
             WIN_FLAGS="--disable-gpgmepp --disable-firebird-sdbc" ;;
     esac
-    MESON="$(python3 -c 'import shutil; print(shutil.which("meson"))')" \
+    # Windows: meson must be the native Windows meson.exe (see
+    # docs/WINDOWS-BUILD.md section 4), never the Cygwin one. build-windows.sh
+    # sets NATIVE_MESON; fall back to PATH only on non-Windows.
+    case "$(uname -s)" in
+        CYGWIN*|MINGW*|MSYS*)
+            [ -n "${NATIVE_MESON:-}" ] && [ -x "$NATIVE_MESON" ] || {
+                echo "ERROR: NATIVE_MESON not set to an executable native meson.exe (use scripts/windows/build-windows.sh)." >&2; exit 1; }
+            MESON="$NATIVE_MESON" ;;
+        *) MESON="$(python3 -c 'import shutil; print(shutil.which("meson"))')" ;;
+    esac
+    MESON="$MESON" \
     ./autogen.sh \
         --with-vendor="EUnifyer" \
         --with-product-name="EUnifyer" \
@@ -73,6 +112,8 @@ if [ ! -f config_host.mk ]; then
         --without-java \
         --disable-cli \
         $WIN_FLAGS \
+        ${LO_EXTRA_CONFIGURE:-} \
+        $LINUX_FLAGS \
         --enable-release-build \
         --enable-bogus-pkg-config
 fi
@@ -88,22 +129,44 @@ esac
 # Windows: meson-based externals (e.g. harfbuzz) rely on the standard MSVC
 # INCLUDE/LIB env vars, but LO's own gbuild passes -I/-LIBPATH explicitly and
 # never exports LIB — so the external's link fails (LNK1104: MSVCRT.lib). Import
-# INCLUDE/LIB from vcvars64 so the native cl.exe/link.exe work for those.
+# LIB from vcvars64; patch_harfbuzz.py gives harfbuzz its own INCLUDE.
 case "$(uname -s)" in
     CYGWIN*|MINGW*|MSYS*)
-        _vcvars="/cygdrive/c/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Auxiliary/Build/vcvars64.bat"
-        if [ -f "$_vcvars" ]; then
+        # Locate vcvars64.bat via vswhere (works for BuildTools, Enterprise,
+        # Professional, ...) with a fixed-path fallback list. The runner ships
+        # VS 2022 Enterprise, so the old BuildTools-only path missed it.
+        _vcvars=""
+        _vswhere="/cygdrive/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+        if [ -x "$_vswhere" ]; then
+            _vs_install="$("$_vswhere" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>/dev/null | tr -d '\r' | head -1)"
+            [ -n "$_vs_install" ] && _vcvars="$(cygpath -u "$_vs_install")/VC/Auxiliary/Build/vcvars64.bat"
+        fi
+        for _cand in \
+            "/cygdrive/c/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Auxiliary/Build/vcvars64.bat" \
+            "/cygdrive/c/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Auxiliary/Build/vcvars64.bat" \
+            "/cygdrive/c/Program Files/Microsoft Visual Studio/2022/Professional/VC/Auxiliary/Build/vcvars64.bat" \
+            "/cygdrive/c/Program Files/Microsoft Visual Studio/2022/Community/VC/Auxiliary/Build/vcvars64.bat"; do
+            [ -n "$_vcvars" ] && [ -f "$_vcvars" ] && break
+            [ -f "$_cand" ] && _vcvars="$_cand"
+        done
+        if [ -n "$_vcvars" ] && [ -f "$_vcvars" ]; then
             # Write a tiny .bat that calls vcvars (no output redirect — redirecting
-            # the call breaks it) then dumps `set`; parse INCLUDE/LIB out of it.
-            printf '@echo off\r\ncall "%s"\r\nset\r\n' \
-                'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat' \
-                > .vcdump.bat
+            # the call breaks it) then dumps `set`; parse LIB out of it.
+            printf '@echo off\r\ncall "%s"\r\nset\r\n' "$(cygpath -w "$_vcvars")" > .vcdump.bat
             while IFS= read -r _l; do
                 _l="${_l%$'\r'}"
-                case "$_l" in INCLUDE=*|LIB=*) export "$_l" ;; esac
+                case "$_l" in LIB=*) export "$_l" ;; esac
             done < <(cmd /c "$(cygpath -w "$(pwd)")\\.vcdump.bat" 2>/dev/null)
             rm -f .vcdump.bat
-            echo ">> Imported MSVC env from vcvars64 (LIB len: ${#LIB}, INCLUDE len: ${#INCLUDE})"
+            [ -n "${LIB:-}" ] || {
+                echo "ERROR: vcvars64.bat did not set LIB." >&2; exit 1; }
+            # Not INCLUDE: gbuild has a make variable of that name, and make
+            # would paste the raw Windows path list into the midl.exe commands.
+            unset INCLUDE
+            echo ">> Imported MSVC env from $_vcvars (LIB len: ${#LIB})"
+        else
+            echo "ERROR: vcvars64.bat not found (looked via vswhere and fixed paths); cannot import MSVC LIB." >&2
+            exit 1
         fi ;;
 esac
 
@@ -114,22 +177,24 @@ esac
 # meson call with the correctly-converted INCLUDE.
 case "$(uname -s)" in
     CYGWIN*|MINGW*|MSYS*)
-        _hbmk=external/harfbuzz/ExternalProject_harfbuzz.mk
-        if [ -f "$_hbmk" ] && ! grep -q 'export INCLUDE=' "$_hbmk"; then
-            # Three Windows fixes injected into harfbuzz's meson run:
-            #  - chmod +x the .py scripts (the tarball unpacks them without the
-            #    exec bit; meson runs gen-hb-version.py via its shebang → EACCES).
-            #  - export INCLUDE in proper ';'/no-'-I' form so BOTH meson setup and
-            #    the ninja compile see it (cl.exe reads INCLUDE → else D8038).
-            #  - export bare PKG_CONFIG (configure rewrites it to a Windows path
-            #    the cygwin meson can't exec); deps resolve via .pc in pkgconf's
-            #    default dir.
-            sed -i 's#PKG_CONFIG_PATH="#find . -name "*.py" -exec chmod +x {} + \&\& export INCLUDE="$(gb_ExternalProject_INCLUDE)" \&\& export PKG_CONFIG=pkgconf \&\& PKG_CONFIG_PATH="#' "$_hbmk"
-            echo ">> Patched harfbuzz env (chmod +x .py, export INCLUDE/PKG_CONFIG)"
-        fi ;;
+        # Native-meson override (docs/WINDOWS-BUILD.md section 4). Fails loudly
+        # if the upstream text is not found; never skips silently. Requires
+        # NATIVE_MESON / NATIVE_TOOLS_WIN set by scripts/windows/build-windows.sh.
+        [ -n "${NATIVE_MESON:-}" ] && [ -n "${NATIVE_TOOLS_WIN:-}" ] || {
+            echo "ERROR: NATIVE_MESON/NATIVE_TOOLS_WIN not set; run via scripts/windows/build-windows.sh." >&2; exit 1; }
+        python3 "${SCRIPT_DIR}/windows/patch_harfbuzz.py" external/harfbuzz/ExternalProject_harfbuzz.mk ;;
 esac
 
 # 3. Build
+case "$(uname -s)" in
+    CYGWIN*|MINGW*|MSYS*)
+        # The step most likely to break on Windows; a normal build only reaches
+        # it after an hour.
+        echo ">> Building harfbuzz first..."
+        $MAKE $JOBS ExternalProject_harfbuzz || {
+            tail -n 200 workdir/UnpackedTarball/harfbuzz/builddir/meson-logs/meson-log.txt 2>/dev/null || true
+            exit 1; } ;;
+esac
 echo ">> Building with $MAKE (this takes 2-3h on first run)..."
 $MAKE $JOBS
 

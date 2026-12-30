@@ -13,8 +13,24 @@ It was first done on a temporary Azure VM (built `v26.8.0.0`).
 > meson-based externals (harfbuzz) with a *native* Windows meson/ninja/pkgconf**,
 > not the Cygwin ones. That removes the whole class of seam problems.
 
-GitHub-hosted runners can't do this build (6h job cap, disk), so use a beefy
-x64 VM. The build is ~50 min compile on 16 cores after the toolchain is set up.
+**CI is the primary path.** `.github/workflows/build-windows.yml` runs the
+whole recipe on a `windows-2022` GitHub-hosted runner (4 cores, 16 GB RAM,
+`timeout-minutes: 360`, build self-stops at ~300 min so the ccache-save step
+still runs) and uploads the ZIP as a workflow artifact. The build tree lives
+on `D:\lo` (short path) and ccache is persisted through `actions/cache`,
+keyed on `LO_REF`, with separate restore/save steps — rerun the workflow to
+resume from the cache. Publishing to `eunify-office-dist` only happens for
+`refs/tags/v*`.
+
+The workflow input `make_flavor` selects how it compiles. `native` (default)
+uses LibreOffice's own Windows build of GNU Make, which ccache needs: with
+Cygwin make, configure passes the compiler as a `/cygdrive/c/...` path that the
+native `ccache.exe` cannot start. `cygwin` uses Cygwin make without ccache, as
+on the build VM.
+
+The Azure VM recipe below is the **fallback** (e.g. runner capacity, or a
+build that needs a longer interactive session). The build is ~50 min compile
+on 16 cores after the toolchain is set up, longer on a 4-core runner.
 
 ---
 
@@ -116,9 +132,9 @@ cp /cygdrive/c/Python313/Scripts/ninja.exe /cygdrive/c/nativetools/
 - `--disable-gpgmepp` — the gpg externals (`libgpg-error`/`libassuan`) don't build under Cygwin+MSVC.
 - `--disable-firebird-sdbc` — Firebird's build tools fail on missing UCRT DLLs.
 - Rewrites `ATL_INCLUDE`/`ATL_LIB` from `/cygdrive/c` → `C:/` form in `config_host.mk` (cl can't read cygwin paths).
-- Imports MSVC `INCLUDE`/`LIB` from `vcvars64.bat` (LO only sets `ILIB`/`SOLARINC`, not the env vars meson externals read).
+- Imports MSVC `LIB` from `vcvars64.bat` (LO only sets `ILIB`, not the variable meson externals read). `INCLUDE` must stay unset: gbuild uses a make variable of that name.
 
-`PKG_CONFIG=/usr/bin/pkgconf` is exported by the build runner so `autogen` passes
+`PKG_CONFIG` is exported by the build runner (CI: `D:\nativetools\pkgconf-2.4.3.exe`; VM: `/usr/bin/pkgconf`) so `autogen` passes
 its "windows pkgconf required" check (configure then rewrites it to a Windows
 path — harmless, the harfbuzz override below supersedes it).
 
@@ -134,7 +150,7 @@ its meson command becomes:
 
 ```make
 	$(call gb_ExternalProject_run,build,\
-		find . -name "*.py" -exec chmod +x {} + && export PATH="/cygdrive/c/nativetools:$$PATH:/usr/bin" && export CC=cl && export CXX=cl && export INCLUDE="$(gb_ExternalProject_INCLUDE)" && export PKG_CONFIG=C:/nativetools/pkgconf.exe && export PKG_CONFIG_PATH="$$(/usr/bin/cygpath -m $(gb_UnpackedTarball_workdir)/graphite);$$(/usr/bin/cygpath -m $(gb_UnpackedTarball_workdir)/icu)" && \
+		chmod a+x $$(find . -name "*.py") && export PATH="/cygdrive/c/nativetools:$$PATH:/usr/bin" && export CC=cl && export CXX=cl && export INCLUDE="$(gb_ExternalProject_INCLUDE)" && export PKG_CONFIG=C:/nativetools/pkgconf.exe && export PKG_CONFIG_PATH="$$(/usr/bin/cygpath -m $(gb_UnpackedTarball_workdir)/graphite);$$(/usr/bin/cygpath -m $(gb_UnpackedTarball_workdir)/icu)" && \
 		/cygdrive/c/Python313/Scripts/meson.exe setup --vsenv --wrap-mode nofallback builddir \
 			<keep all the existing -D... options EXCEPT drop "--cross-file cross-file.txt"> && \
 		/cygdrive/c/Python313/Scripts/meson.exe compile -C builddir libs \
@@ -163,15 +179,19 @@ build first). If lookups still fail, copy them into pkgconf's default dir as a
 fallback: `cp .../graphite/graphite2-uninstalled.pc /usr/lib/pkgconfig/graphite2.pc`
 (and likewise `icu-uc`).
 
-> **TODO to make this push-button:** fold this `.mk` patch into `build.sh` (a
-> Windows-gated `sed`/splice after the clone), and install the native toolchain
-> in a setup script. Currently the native-toolchain steps are manual.
+**Automated in CI:** `scripts/windows/patch_harfbuzz.py` applies this patch
+from `scripts/build.sh` (Windows-only), failing loudly if the upstream text
+is not found, and `scripts/windows/setup-toolchain.ps1` installs the native
+toolchain. The manual steps above remain the VM fallback.
 
 ---
 
 ## 5. Run the build
 
-In Cygwin bash, from the repo root, with `SKIP_BRAND=1` (brand separately):
+In CI this is `scripts/windows/build-windows.sh` (Cygwin bash, `SKIP_BRAND=1`,
+300-minute self-timeout, `PKG_CONFIG`/`NATIVE_MESON`/`NATIVE_TOOLS_WIN`
+exported, ccache on `D:\ccache`). On the VM fallback, in Cygwin bash, from
+the repo root, with `SKIP_BRAND=1` (brand separately):
 
 ```bash
 export SKIP_BRAND=1
@@ -179,7 +199,8 @@ export PKG_CONFIG=/usr/bin/pkgconf
 ./scripts/build.sh
 ```
 
-This clones `libreoffice-core`, configures, and compiles `libreoffice/instdir`
+This fetches the `libreoffice-core` commit pinned in `config/libreoffice.env`,
+configures, and compiles `libreoffice/instdir`
 (~50 min on 16 cores). If a re-run hits `LNK1136: invalid or corrupt file`,
 delete zero-byte objects from an interrupted prior run:
 `find workdir/CxxObject -name '*.o' -size 0 -delete`.
@@ -197,21 +218,33 @@ INST=libreoffice/instdir
 cp branding/fonts/*.ttf            "$INST/share/fonts/truetype/"
 cp -R extensions/auth-gate         "$INST/share/extensions/auth-gate"
 cp branding/templates/*.ot?        "$INST/share/template/common/eunifyer/"
-echo "26.8.0.0" > "$INST/version"      # read by eunify-desktop's office.rs
+cp config/eunify-defaults.xcd      "$INST/share/registry/"
+VERSION=26.8.4.1                    # must match config/libreoffice.env
+echo "$VERSION" > "$INST/version"      # read by eunify-desktop's office.rs
 ```
 (Start Center layout + DM Sans *default* are compiled into the fork already; the
 font files above make DM Sans actually render.)
 
-Package a portable `.zip` with a clean top folder:
+Package a portable `.zip` with a clean top folder. `check-base.sh` stops when the
+binaries were not built from the pinned LibreOffice source:
 
 ```bash
+./scripts/check-base.sh "$VERSION"
 cd libreoffice && mv instdir "EUnifyer Office"
-/usr/bin/zip -r -q -1 /cygdrive/c/EUnifyer-Office-26.8.0.0-windows-x64.zip "EUnifyer Office"
+/usr/bin/zip -r -q -1 /cygdrive/c/EUnifyer-Office-$VERSION-windows-x64.zip "EUnifyer Office"
 mv "EUnifyer Office" instdir
 ```
 > `scripts/package-windows.ps1` (WiX `.msi`) parses cleanly under PowerShell 7
 > (`Language.Parser::ParseFile`) but has never been run end to end on Windows,
 > so the `.zip` remains the shipped artifact. See §8 before shipping it again.
+
+`scripts/package-windows.ps1` also copies Microsoft's C++ runtime DLLs next to
+`soffice.exe`: nearly every binary needs them and a clean Windows does not have
+them. When you package by hand, copy
+`VC\Redist\MSVC\<version>\x64\Microsoft.VC143.CRT\*.dll` into `program\`.
+In CI, `scripts/windows/smoke-test.ps1` tests the finished zip, after it has been
+uploaded. If a step after the build fails, the raw `instdir` is kept as an
+artifact for three days.
 
 > **Auth gate and the Desktop install.** `extensions/auth-gate` asks the user to
 > install EUnifyer Desktop when it cannot find one, so it has to recognise every
@@ -279,8 +312,8 @@ for `%ProgramFiles%\EUnifyer Office` (or their unzipped folder) and turning off
 ## 7. Publish
 
 ```bash
-gh release upload v26.8.0.0 \
-  EUnifyer-Office-26.8.0.0-windows-x64.zip SHA256SUMS-windows \
+gh release upload "v$VERSION" \
+  "EUnifyer-Office-$VERSION-windows-x64.zip" SHA256SUMS-windows \
   --repo EUnifyer/eunify-office-dist --clobber
 ```
 

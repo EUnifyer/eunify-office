@@ -13,11 +13,17 @@
   produced libreoffice\instdir.
 
 .PARAMETER Version
-  Version string written into the bundle and artifact names. Default 1.0.0.
+  Version string written into the bundle and artifact names. Default: LO_VERSION.
+
+.PARAMETER SkipMsi
+  Only build the .zip, even when WiX is installed.
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "1.0.0"
+    [string]$Version = "",
+    [switch]$SkipMsi,
+    # Folder with Microsoft's C++ runtime DLLs; found through vswhere by default.
+    [string]$VcRuntimeDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -30,11 +36,27 @@ $AppName   = "EUnifyer Office"
 $StageDir  = Join-Path $OutputDir ".win-stage"
 $AppStage  = Join-Path $StageDir $AppName
 
-Write-Host ">> Packaging EUnifyer Office for Windows (v$Version)..."
-
 if (-not (Test-Path (Join-Path $InstDir "program"))) {
     Write-Error "instdir\program not found at $InstDir — build EUnifyer Office first."
 }
+
+# Same check as scripts/check-base.sh: the released version must match the
+# LibreOffice source compiled into the binaries.
+$Lo = @{}
+Get-Content (Join-Path $RootDir "config\libreoffice.env") |
+    Where-Object { $_ -match '^(\w+)=(.*)$' } |
+    ForEach-Object { $null = $_ -match '^(\w+)=(.*)$'; $Lo[$Matches[1]] = $Matches[2].Trim() }
+if (-not $Version) { $Version = $Lo.LO_VERSION }
+Write-Host ">> Packaging EUnifyer Office for Windows (v$Version)..."
+$Release = $Lo.LO_VERSION -replace '\.\d+$', ''
+if ($Version -notmatch "^$([regex]::Escape($Release))\.\d+$") {
+    Write-Error "Version $Version does not match LibreOffice $($Lo.LO_VERSION); expected $Release.N"
+}
+$BuildId = (Select-String -Path (Join-Path $InstDir "program\version.ini") -Pattern '^buildid=(.*)$').Matches[0].Groups[1].Value.Trim()
+if ($BuildId -ne $Lo.LO_REF) {
+    Write-Error "instdir was built from $BuildId, expected $($Lo.LO_REF)"
+}
+Write-Host ">> Base verified: LibreOffice $($Lo.LO_VERSION), commit $BuildId"
 
 if (Test-Path $StageDir) { Remove-Item -Recurse -Force $StageDir }
 New-Item -ItemType Directory -Force -Path $AppStage | Out-Null
@@ -47,6 +69,20 @@ Copy-Item -Recurse -Force (Join-Path $InstDir "*") $AppStage
 
 # version file — read by eunify-desktop office.rs
 Set-Content -Path (Join-Path $AppStage "version") -Value $Version -NoNewline
+
+# Nearly every binary needs Microsoft's C++ runtime, and a clean Windows does not
+# have it. Ship it next to soffice.exe, where Windows looks first.
+if (-not $VcRuntimeDir) {
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    $redist = (Get-Content (Join-Path $vs "VC\Auxiliary\Build\Microsoft.VCRedistVersion.default.txt") -Raw).Trim()
+    $VcRuntimeDir = Join-Path $vs "VC\Redist\MSVC\$redist\x64\Microsoft.VC143.CRT"
+}
+Copy-Item (Join-Path $VcRuntimeDir "*.dll") (Join-Path $AppStage "program") -Force
+foreach ($dll in "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll") {
+    if (-not (Test-Path (Join-Path $AppStage "program\$dll"))) { Write-Error "$dll not found in $VcRuntimeDir" }
+}
+Write-Host ">> Added the C++ runtime from $VcRuntimeDir"
 
 # ---------- 2. Portable .zip ----------
 
@@ -62,7 +98,9 @@ $wixCandle = Get-Command candle.exe -ErrorAction SilentlyContinue
 $wixLight  = Get-Command light.exe  -ErrorAction SilentlyContinue
 $wixHeat   = Get-Command heat.exe   -ErrorAction SilentlyContinue
 
-if ($wixCandle -and $wixLight -and $wixHeat) {
+if ($SkipMsi) {
+    Write-Host ">> Skipping .msi (-SkipMsi)"
+} elseif ($wixCandle -and $wixLight -and $wixHeat) {
     Write-Host ">> Building .msi with WiX Toolset..."
     $wxsDir = Join-Path $StageDir "wix"
     New-Item -ItemType Directory -Force -Path $wxsDir | Out-Null

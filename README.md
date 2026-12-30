@@ -27,6 +27,23 @@ brew install autoconf automake gperf openjdk@17
 libreoffice/instdir/program/soffice
 ```
 
+## Updating LibreOffice
+
+`config/libreoffice.env` pins the exact LibreOffice commit that every build
+uses. The first three parts of an EUnifyer Office version always equal the
+LibreOffice release it is built from: `26.8.4.x` contains every fix in
+LibreOffice 26.8.4. The packaging scripts read the build ID from the binaries and
+stop when it does not match.
+
+1. In [EUnifyer/libreoffice-core](https://github.com/EUnifyer/libreoffice-core),
+   create `eunifyer/<release>` from the upstream tag `libreoffice-<release>.<n>`
+   and cherry-pick our commits from the previous `eunifyer/*` branch.
+2. Set `LO_BRANCH`, `LO_VERSION` and `LO_REF` in `config/libreoffice.env`.
+3. Build, test and tag `v<release>.<n>`.
+
+Check the [LibreOffice security advisories](https://www.libreoffice.org/about-us/security/security-advisories/)
+at every upstream release.
+
 ## What This Repo Contains
 
 - `config/` — Default settings (NotebookBar, OOXML save format, auto-save)
@@ -51,12 +68,13 @@ the updated icons and splash screen.
 
 ## Packaging (per platform)
 
-After a build produces `libreoffice/instdir`, package native installers:
+After a build produces `libreoffice/instdir`, package native installers. The
+version defaults to `LO_VERSION`; only its last number may differ:
 
 ```bash
-./scripts/package-macos.sh   1.0.0   # → dist/EUnifyer Office.app + EUnifyer-Office.dmg
-./scripts/package-linux.sh   1.0.0   # → dist/*.tar.gz + .deb + .AppImage
-./scripts/package-windows.sh 1.0.0   # → dist/*.zip + .msi (runs package-windows.ps1)
+./scripts/package-macos.sh   26.8.4.1 # → dist/EUnifyer Office.app + EUnifyer-Office.dmg
+./scripts/package-linux.sh   26.8.4.1 # → dist/*.tar.gz + .deb + .AppImage
+./scripts/package-windows.sh 26.8.4.1 # → dist/*.zip + .msi (runs package-windows.ps1)
 ```
 
 Each packager installs to a fixed, detectable layout so **EUnifyer Desktop**
@@ -68,9 +86,12 @@ can find Office automatically (`office.rs`):
 | Linux | `/opt/eunifyer-office` | `program/soffice` | `version` file |
 | Windows | `%ProgramFiles%\EUnifyer Office` | `program\soffice.exe` | `version` file |
 
-On tagged releases (`v*`), CI publishes the installers to the public
-`EUnifyer/eunify-office-dist` mirror, which the
-[download page](https://eunifyer.com/download#office) serves to users.
+On tagged releases (`v*`), CI uploads the installers to a **draft** release in
+the public `EUnifyer/eunify-office-dist` mirror. Publish the draft by hand once
+all three platforms are there and tested; the
+[download page](https://eunifyer.com/download#office) then serves it to users.
+The macOS job stops at once when the `APPLE_*` signing secrets are missing, so
+an unsigned installer is never uploaded.
 
 ## EUnifyer Desktop integration
 
