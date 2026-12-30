@@ -124,7 +124,7 @@ esac
 # Windows: meson-based externals (e.g. harfbuzz) rely on the standard MSVC
 # INCLUDE/LIB env vars, but LO's own gbuild passes -I/-LIBPATH explicitly and
 # never exports LIB — so the external's link fails (LNK1104: MSVCRT.lib). Import
-# INCLUDE/LIB from vcvars64 so the native cl.exe/link.exe work for those.
+# LIB from vcvars64; patch_harfbuzz.py gives harfbuzz its own INCLUDE.
 case "$(uname -s)" in
     CYGWIN*|MINGW*|MSYS*)
         # Locate vcvars64.bat via vswhere (works for BuildTools, Enterprise,
@@ -146,18 +146,21 @@ case "$(uname -s)" in
         done
         if [ -n "$_vcvars" ] && [ -f "$_vcvars" ]; then
             # Write a tiny .bat that calls vcvars (no output redirect — redirecting
-            # the call breaks it) then dumps `set`; parse INCLUDE/LIB out of it.
+            # the call breaks it) then dumps `set`; parse LIB out of it.
             printf '@echo off\r\ncall "%s"\r\nset\r\n' "$(cygpath -w "$_vcvars")" > .vcdump.bat
             while IFS= read -r _l; do
                 _l="${_l%$'\r'}"
-                case "$_l" in INCLUDE=*|LIB=*) export "$_l" ;; esac
+                case "$_l" in LIB=*) export "$_l" ;; esac
             done < <(cmd /c "$(cygpath -w "$(pwd)")\\.vcdump.bat" 2>/dev/null)
             rm -f .vcdump.bat
-            [ -n "${LIB:-}" ] && [ -n "${INCLUDE:-}" ] || {
-                echo "ERROR: vcvars64.bat did not set LIB and INCLUDE." >&2; exit 1; }
-            echo ">> Imported MSVC env from $_vcvars (LIB len: ${#LIB}, INCLUDE len: ${#INCLUDE})"
+            [ -n "${LIB:-}" ] || {
+                echo "ERROR: vcvars64.bat did not set LIB." >&2; exit 1; }
+            # Not INCLUDE: gbuild has a make variable of that name, and make
+            # would paste the raw Windows path list into the midl.exe commands.
+            unset INCLUDE
+            echo ">> Imported MSVC env from $_vcvars (LIB len: ${#LIB})"
         else
-            echo "ERROR: vcvars64.bat not found (looked via vswhere and fixed paths); cannot import MSVC INCLUDE/LIB." >&2
+            echo "ERROR: vcvars64.bat not found (looked via vswhere and fixed paths); cannot import MSVC LIB." >&2
             exit 1
         fi ;;
 esac

@@ -132,7 +132,7 @@ cp /cygdrive/c/Python313/Scripts/ninja.exe /cygdrive/c/nativetools/
 - `--disable-gpgmepp` — the gpg externals (`libgpg-error`/`libassuan`) don't build under Cygwin+MSVC.
 - `--disable-firebird-sdbc` — Firebird's build tools fail on missing UCRT DLLs.
 - Rewrites `ATL_INCLUDE`/`ATL_LIB` from `/cygdrive/c` → `C:/` form in `config_host.mk` (cl can't read cygwin paths).
-- Imports MSVC `INCLUDE`/`LIB` from `vcvars64.bat` (LO only sets `ILIB`/`SOLARINC`, not the env vars meson externals read).
+- Imports MSVC `LIB` from `vcvars64.bat` (LO only sets `ILIB`, not the variable meson externals read). `INCLUDE` must stay unset: gbuild uses a make variable of that name.
 
 `PKG_CONFIG=/usr/bin/pkgconf` is exported by the build runner so `autogen` passes
 its "windows pkgconf required" check (configure then rewrites it to a Windows
