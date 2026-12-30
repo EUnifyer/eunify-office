@@ -150,7 +150,7 @@ its meson command becomes:
 
 ```make
 	$(call gb_ExternalProject_run,build,\
-		find . -name "*.py" -exec chmod +x {} + && export PATH="/cygdrive/c/nativetools:$$PATH:/usr/bin" && export CC=cl && export CXX=cl && export INCLUDE="$(gb_ExternalProject_INCLUDE)" && export PKG_CONFIG=C:/nativetools/pkgconf.exe && export PKG_CONFIG_PATH="$$(/usr/bin/cygpath -m $(gb_UnpackedTarball_workdir)/graphite);$$(/usr/bin/cygpath -m $(gb_UnpackedTarball_workdir)/icu)" && \
+		chmod -R a+x . && export PATH="/cygdrive/c/nativetools:$$PATH:/usr/bin" && export CC=cl && export CXX=cl && export INCLUDE="$(gb_ExternalProject_INCLUDE)" && export PKG_CONFIG=C:/nativetools/pkgconf.exe && export PKG_CONFIG_PATH="$$(/usr/bin/cygpath -m $(gb_UnpackedTarball_workdir)/graphite);$$(/usr/bin/cygpath -m $(gb_UnpackedTarball_workdir)/icu)" && \
 		/cygdrive/c/Python313/Scripts/meson.exe setup --vsenv --wrap-mode nofallback builddir \
 			<keep all the existing -D... options EXCEPT drop "--cross-file cross-file.txt"> && \
 		/cygdrive/c/Python313/Scripts/meson.exe compile -C builddir libs \

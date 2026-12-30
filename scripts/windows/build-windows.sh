@@ -29,6 +29,22 @@ case "$MAKE_FLAVOR" in
 esac
 echo ">> make: ${MAKE_FLAVOR} ($(command -v make)): $(make --version | head -1)"
 
+# GitHub runners set many variables the build never reads. Cygwin's find and
+# xargs fail with "The environment is too large for exec()" at about 30 KB, and
+# LibreOffice exports a lot of its own on top.
+env_size() { env -0 | wc -c; }
+_before="$(env_size)"
+for _v in $(compgen -e); do
+    case "$_v" in
+        JAVA_HOME*|GOROOT*|ANDROID_*|GITHUB_*|RUNNER_*|ACTIONS_*|AZURE_*|AGENT_*|\
+        ChocolateyInstall*|CONDA*|GRADLE_*|M2*|MAVEN_*|SBT_*|VCPKG_*|PG*|PSModulePath|\
+        RTOOLS*|SELENIUM_*|CHROMEWEBDRIVER|EDGEWEBDRIVER|GECKOWEBDRIVER|IEWebDriver|\
+        CABAL_DIR|GHCUP_*|PIPX_*|npm_config_*|DOTNET_*|STATS_*|AZ_*|ANT_HOME|COBERTURA_HOME|WIX)
+            unset "$_v" ;;
+    esac
+done
+echo ">> environment: ${_before} -> $(env_size) bytes"
+
 # Clear zero-byte objects left by an interrupted prior run (LNK1136).
 if [ -d libreoffice/workdir/CxxObject ]; then
     find libreoffice/workdir/CxxObject -name '*.o' -size 0 -delete 2>/dev/null || true
