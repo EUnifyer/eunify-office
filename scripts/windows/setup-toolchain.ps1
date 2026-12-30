@@ -104,9 +104,11 @@ if (-not (Test-Path "$ToolsDir\ccache.exe")) {
 # --- Native GNU Make (LibreOffice's own build of it) ---
 # With Cygwin make, configure passes the compiler as /cygdrive/c/..., which the
 # native ccache cannot start. The native make switches configure to C:/ paths.
-if (-not (Test-Path "$CygwinRoot\opt\lo\bin\make.exe")) {
-    $make = "D:\tools\make-85047eb-msvc.exe"
-    Download-Verified "https://dev-www.libreoffice.org/bin/cygwin/make-85047eb-msvc.exe" $make "0090ee3476b14f0205f9b66ad19d7c955bb4bce2747eb972b36e32c28a5d1871"
+# Configure picks this file up by itself, so leave it out for Cygwin make.
+$nativeMake = $env:MAKE_FLAVOR -ne "cygwin"
+if ($nativeMake -and -not (Test-Path "$CygwinRoot\opt\lo\bin\make.exe")) {
+    $make = "D:\tools\make-4.2.1-msvc.exe"
+    Download-Verified "https://dev-www.libreoffice.org/bin/cygwin/make-4.2.1-msvc.exe" $make "146d6f2b0ea57647b11b506a95048a7be73232e1feeeccbc1013651f992423d8"
     New-Item -ItemType Directory -Force -Path "$CygwinRoot\opt\lo\bin" | Out-Null
     Copy-Item -Path $make -Destination "$CygwinRoot\opt\lo\bin\make.exe" -Force
 }
@@ -128,7 +130,7 @@ if (-not (Test-Path "$PythonDir\Scripts\meson.exe")) { $missing += "native meson
 if (-not (Test-Path "$PythonDir\Scripts\ninja.exe")) { $missing += "native ninja.exe" }
 if (-not (Test-Path "$ToolsDir\pkgconf-2.4.3.exe")) { $missing += "native pkgconf-2.4.3.exe" }
 if (-not (Test-Path "$ToolsDir\ccache.exe")) { $missing += "native ccache.exe" }
-if (-not (Test-Path "$CygwinRoot\opt\lo\bin\make.exe")) { $missing += "native make.exe" }
+if ($nativeMake -and -not (Test-Path "$CygwinRoot\opt\lo\bin\make.exe")) { $missing += "native make.exe" }
 if ($missing.Count) { throw "Toolchain incomplete, missing: $($missing -join ', ')" }
 
 "CCACHE_DIR=D:/ccache" >> $env:GITHUB_ENV
