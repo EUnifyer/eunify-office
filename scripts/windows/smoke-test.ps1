@@ -1,45 +1,80 @@
 <#
 .SYNOPSIS
-  Smoke test libreoffice\instdir: soffice --version plus headless
-  .txt -> .pdf and .txt -> .docx conversions with a fresh user profile.
+  Smoke test an unpacked EUnifyer Office: the reported version, the bundled C++
+  runtime, and headless .txt -> .pdf and .txt -> .docx conversions with a fresh
+  user profile.
 #>
 [CmdletBinding()]
-param([string]$Soffice = "", [int]$TimeoutSeconds = 300)
+param(
+    [string]$Program = "",
+    [string]$Version = "",
+    [int]$TimeoutSeconds = 300
+)
 $ErrorActionPreference = "Stop"
-if (-not $Soffice) {
-    $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-    $Soffice = Join-Path $Root "libreoffice\instdir\program\soffice.exe"
+if (-not $Program) {
+    $Program = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "libreoffice\instdir\program"
 }
-if (-not (Test-Path $Soffice)) { throw "soffice.exe not found: $Soffice" }
-
-function Invoke-WithTimeout {
-    param([string[]]$Arguments, [string]$Label)
-    $p = Start-Process -FilePath $Soffice -ArgumentList $Arguments -PassThru -NoNewWindow -RedirectStandardOutput "$env:TEMP\smoke-$Label.out" -RedirectStandardError "$env:TEMP\smoke-$Label.err"
-    if (-not $p.WaitForExit($TimeoutSeconds * 1000)) {
-        $p.Kill(); throw "$Label timed out after ${TimeoutSeconds}s"
-    }
-    if ($p.ExitCode -ne 0) {
-        throw "$Label failed (exit $($p.ExitCode)): $(Get-Content "$env:TEMP\smoke-$Label.err" -Raw -ErrorAction SilentlyContinue)"
-    }
-}
-
-Write-Host ">> Smoke: soffice --version"
-Invoke-WithTimeout -Arguments @("--version") -Label version
-Get-Content "$env:TEMP\smoke-version.out"
+# soffice.exe is a window program and prints nothing; soffice.com is the console one.
+$Soffice = Join-Path $Program "soffice.com"
+if (-not (Test-Path $Soffice)) { throw "soffice.com not found: $Soffice" }
 
 $work = Join-Path $env:RUNNER_TEMP "eunifyer-smoke"
 if (Test-Path $work) { Remove-Item $work -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $work | Out-Null
-$userDir = Join-Path $work "profile"
+$userInstall = "-env:UserInstallation=file:///$((Join-Path $work 'profile') -replace '\\','/')"
+
+function Start-Office([string[]]$Arguments, [string]$Label) {
+    $p = Start-Process -FilePath $Soffice -ArgumentList $Arguments -PassThru -NoNewWindow -RedirectStandardOutput "$work\$Label.out" -RedirectStandardError "$work\$Label.err"
+    $null = $p.Handle  # without this, ExitCode stays empty after WaitForExit
+    return $p
+}
+
+function Invoke-Office([string[]]$Arguments, [string]$Label) {
+    $p = Start-Office $Arguments $Label
+    if (-not $p.WaitForExit($TimeoutSeconds * 1000)) {
+        $p.Kill($true); throw "$Label timed out after ${TimeoutSeconds}s"
+    }
+    if ($p.ExitCode -ne 0) {
+        throw "$Label failed (exit $($p.ExitCode)): $(Get-Content "$work\$Label.err" -Raw -ErrorAction SilentlyContinue)"
+    }
+}
+
+Write-Host ">> Smoke: soffice --version"
+Invoke-Office @("--version") version
+$reported = "$(Get-Content "$work\version.out" -Raw)".Trim()
+Write-Host "   $reported"
+if ($Version -and $reported -notlike "*$Version*") { throw "Expected version $Version, got '$reported'" }
+
 $sample = Join-Path $work "hello.txt"
 Set-Content $sample "EUnifyer Office smoke test.`nSecond line." -Encoding ascii
-$userInstall = "-env:UserInstallation=file:///$($userDir -replace '\\','/')"
-
-Invoke-WithTimeout -Arguments @("--headless", $userInstall, "--norestore", "--convert-to", "pdf", "--outdir", $work, $sample) -Label pdf
-Invoke-WithTimeout -Arguments @("--headless", $userInstall, "--norestore", "--convert-to", "docx", "--outdir", $work, $sample) -Label docx
-
-foreach ($out in @("hello.pdf", "hello.docx")) {
-    $f = Join-Path $work $out
-    if (-not (Test-Path $f) -or (Get-Item $f).Length -eq 0) { throw "Smoke output missing or empty: $out" }
-    Write-Host ">> Smoke OK: $out ($((Get-Item $f).Length) bytes)"
+foreach ($format in "pdf", "docx") {
+    Invoke-Office @("--headless", $userInstall, "--norestore", "--convert-to", $format, "--outdir", $work, $sample) $format
+    $f = Join-Path $work "hello.$format"
+    if (-not (Test-Path $f) -or (Get-Item $f).Length -eq 0) { throw "Smoke output missing or empty: hello.$format" }
+    Write-Host ">> Smoke OK: hello.$format ($((Get-Item $f).Length) bytes)"
 }
+
+# The build machine has the C++ runtime installed, so a missing one would go
+# unnoticed here: check that the running program loads our own copy.
+Write-Host ">> Smoke: bundled C++ runtime"
+$p = Start-Office @("--headless", $userInstall, "--norestore", "--accept=pipe,name=eunifyersmoke;urp;") runtime
+try {
+    $runtime = @()
+    foreach ($i in 1..30) {
+        Start-Sleep -Seconds 2
+        $runtime = @(Get-Process -Name "soffice.bin" -ErrorAction SilentlyContinue |
+            ForEach-Object { $_.Modules } |
+            Where-Object { $_.ModuleName -match '^(vcruntime|msvcp)140' } |
+            Select-Object -ExpandProperty FileName -Unique)
+        if ($runtime.Count -ge 2) { break }
+    }
+    $runtime | ForEach-Object { Write-Host "   $_" }
+    if ($runtime.Count -lt 2) { throw "soffice.bin did not load the C++ runtime" }
+    $prefix = (Resolve-Path $Program).Path
+    $foreign = @($runtime | Where-Object { -not $_.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) })
+    if ($foreign.Count) { throw "C++ runtime loaded from outside the package: $($foreign -join ', ')" }
+} finally {
+    if (-not $p.HasExited) { $p.Kill($true) }
+    Get-Process -Name "soffice.bin" -ErrorAction SilentlyContinue | Stop-Process -Force
+}
+Write-Host ">> Smoke test passed"

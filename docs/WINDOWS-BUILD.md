@@ -237,6 +237,14 @@ mv "EUnifyer Office" instdir
 > (`Language.Parser::ParseFile`) but has never been run end to end on Windows,
 > so the `.zip` remains the shipped artifact. See §8 before shipping it again.
 
+`scripts/package-windows.ps1` also copies Microsoft's C++ runtime DLLs next to
+`soffice.exe`: nearly every binary needs them and a clean Windows does not have
+them. When you package by hand, copy
+`VC\Redist\MSVC\<version>\x64\Microsoft.VC143.CRT\*.dll` into `program\`.
+In CI, `scripts/windows/smoke-test.ps1` tests the finished zip, after it has been
+uploaded. If a step after the build fails, the raw `instdir` is kept as an
+artifact for three days.
+
 > **Auth gate and the Desktop install.** `extensions/auth-gate` asks the user to
 > install EUnifyer Desktop when it cannot find one, so it has to recognise every
 > name the Desktop installer has ever produced. Tauri's NSIS/WiX bundles key the

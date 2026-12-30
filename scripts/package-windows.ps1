@@ -14,10 +14,16 @@
 
 .PARAMETER Version
   Version string written into the bundle and artifact names. Default 1.0.0.
+
+.PARAMETER SkipMsi
+  Only build the .zip, even when WiX is installed.
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "1.0.0"
+    [string]$Version = "1.0.0",
+    [switch]$SkipMsi,
+    # Folder with Microsoft's C++ runtime DLLs; found through vswhere by default.
+    [string]$VcRuntimeDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -64,6 +70,20 @@ Copy-Item -Recurse -Force (Join-Path $InstDir "*") $AppStage
 # version file — read by eunify-desktop office.rs
 Set-Content -Path (Join-Path $AppStage "version") -Value $Version -NoNewline
 
+# Nearly every binary needs Microsoft's C++ runtime, and a clean Windows does not
+# have it. Ship it next to soffice.exe, where Windows looks first.
+if (-not $VcRuntimeDir) {
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    $redist = (Get-Content (Join-Path $vs "VC\Auxiliary\Build\Microsoft.VCRedistVersion.default.txt") -Raw).Trim()
+    $VcRuntimeDir = Join-Path $vs "VC\Redist\MSVC\$redist\x64\Microsoft.VC143.CRT"
+}
+Copy-Item (Join-Path $VcRuntimeDir "*.dll") (Join-Path $AppStage "program") -Force
+foreach ($dll in "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll") {
+    if (-not (Test-Path (Join-Path $AppStage "program\$dll"))) { Write-Error "$dll not found in $VcRuntimeDir" }
+}
+Write-Host ">> Added the C++ runtime from $VcRuntimeDir"
+
 # ---------- 2. Portable .zip ----------
 
 Write-Host ">> Building portable .zip..."
@@ -78,7 +98,9 @@ $wixCandle = Get-Command candle.exe -ErrorAction SilentlyContinue
 $wixLight  = Get-Command light.exe  -ErrorAction SilentlyContinue
 $wixHeat   = Get-Command heat.exe   -ErrorAction SilentlyContinue
 
-if ($wixCandle -and $wixLight -and $wixHeat) {
+if ($SkipMsi) {
+    Write-Host ">> Skipping .msi (-SkipMsi)"
+} elseif ($wixCandle -and $wixLight -and $wixHeat) {
     Write-Host ">> Building .msi with WiX Toolset..."
     $wxsDir = Join-Path $StageDir "wix"
     New-Item -ItemType Directory -Force -Path $wxsDir | Out-Null

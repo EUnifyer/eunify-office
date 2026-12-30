@@ -75,6 +75,7 @@ jobs:
             ccache-windows-${{ steps.ver.outputs.lo_ref }}-
 
       - name: Build EUnifyer Office
+        id: build
         shell: pwsh
         run: |
           & "D:\cygwin64\bin\bash.exe" --login -c "cd /cygdrive/d/lo && ./scripts/windows/build-windows.sh --jobs 4"
@@ -90,13 +91,9 @@ jobs:
           & "D:\cygwin64\bin\bash.exe" --login -c "cd /cygdrive/d/lo && ./scripts/check-base.sh '${{ steps.ver.outputs.version }}'"
           if ($LASTEXITCODE -ne 0) { throw "check-base.sh failed: $LASTEXITCODE" }
 
-      - name: Smoke test (soffice --version, headless pdf/docx conversion)
-        shell: pwsh
-        run: ./scripts/windows/smoke-test.ps1
-
       - name: Package (.zip)
         shell: pwsh
-        run: ./scripts/package-windows.ps1 -Version "${{ steps.ver.outputs.version }}"
+        run: ./scripts/package-windows.ps1 -Version "${{ steps.ver.outputs.version }}" -SkipMsi
 
       - name: Checksums
         shell: pwsh
@@ -115,6 +112,30 @@ jobs:
             D:/lo/dist/*windows*.zip
             D:/lo/dist/SHA256SUMS-windows
           retention-days: 30
+
+      # After the upload, so a failing test never throws the build away. Tests
+      # the zip that customers download, not the build folder.
+      - name: Smoke test the zip (version, bundled runtime, pdf/docx conversion)
+        shell: pwsh
+        run: |
+          Expand-Archive "D:/lo/dist/EUnifyer-Office-${{ steps.ver.outputs.version }}-windows-x64.zip" -DestinationPath D:/smoke
+          ./scripts/windows/smoke-test.ps1 -Program "D:/smoke/EUnifyer Office/program" -Version "${{ steps.ver.outputs.version }}"
+
+      - name: Keep the raw build when a later step failed
+        if: ${{ failure() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          & C:\Windows\System32\tar.exe -czf D:/lo/instdir.tar.gz -C D:/lo/libreoffice instdir
+          if ($LASTEXITCODE -ne 0) { throw "tar failed: $LASTEXITCODE" }
+
+      - name: Upload the raw build
+        if: ${{ failure() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: eunifyer-office-windows-raw-${{ github.run_id }}
+          path: D:/lo/instdir.tar.gz
+          compression-level: 0
+          retention-days: 3
 
       - name: Save ccache
         if: ${{ always() && env.MAKE_FLAVOR == 'native' }}

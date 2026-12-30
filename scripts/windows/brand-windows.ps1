@@ -6,7 +6,7 @@
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$Version)
 $ErrorActionPreference = "Stop"
-$Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $Inst = Join-Path $Root "libreoffice\instdir"
 if (-not (Test-Path (Join-Path $Inst "program\soffice.exe"))) {
     throw "instdir\program\soffice.exe not found - build first"
