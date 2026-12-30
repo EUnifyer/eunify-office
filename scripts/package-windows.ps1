@@ -13,14 +13,14 @@
   produced libreoffice\instdir.
 
 .PARAMETER Version
-  Version string written into the bundle and artifact names. Default 1.0.0.
+  Version string written into the bundle and artifact names. Default: LO_VERSION.
 
 .PARAMETER SkipMsi
   Only build the .zip, even when WiX is installed.
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "1.0.0",
+    [string]$Version = "",
     [switch]$SkipMsi,
     # Folder with Microsoft's C++ runtime DLLs; found through vswhere by default.
     [string]$VcRuntimeDir = ""
@@ -36,8 +36,6 @@ $AppName   = "EUnifyer Office"
 $StageDir  = Join-Path $OutputDir ".win-stage"
 $AppStage  = Join-Path $StageDir $AppName
 
-Write-Host ">> Packaging EUnifyer Office for Windows (v$Version)..."
-
 if (-not (Test-Path (Join-Path $InstDir "program"))) {
     Write-Error "instdir\program not found at $InstDir — build EUnifyer Office first."
 }
@@ -48,6 +46,8 @@ $Lo = @{}
 Get-Content (Join-Path $RootDir "config\libreoffice.env") |
     Where-Object { $_ -match '^(\w+)=(.*)$' } |
     ForEach-Object { $null = $_ -match '^(\w+)=(.*)$'; $Lo[$Matches[1]] = $Matches[2].Trim() }
+if (-not $Version) { $Version = $Lo.LO_VERSION }
+Write-Host ">> Packaging EUnifyer Office for Windows (v$Version)..."
 $Release = $Lo.LO_VERSION -replace '\.\d+$', ''
 if ($Version -notmatch "^$([regex]::Escape($Release))\.\d+$") {
     Write-Error "Version $Version does not match LibreOffice $($Lo.LO_VERSION); expected $Release.N"

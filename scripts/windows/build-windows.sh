@@ -1,7 +1,7 @@
 #!/bin/bash
 # Cygwin entry point for the Windows build. Run from the repo root (D:/lo)
 # via:  C:\cygwin64\bin\bash.exe --login -c "cd /cygdrive/d/lo && ./scripts/windows/build-windows.sh --jobs 4"
-# Stops the build itself at ~320 minutes so the workflow's ccache-save step
+# Stops the build itself at ~300 minutes so the workflow's ccache-save step
 # still runs inside the 360-minute job limit; a rerun restores ccache and
 # resumes. Branding is left to scripts/windows/brand-windows.ps1 (SKIP_BRAND=1).
 set -euo pipefail
@@ -56,13 +56,13 @@ fi
 mkdir -p "$(dirname "$CCACHE_DIR")"
 ccache --set-config max_size=5G 2>/dev/null || true
 
-# timeout is Cygwin coreutils; 19200s = 320 minutes. Suspend set -e around
+# timeout is Cygwin coreutils; 18000s = 300 minutes. Suspend set -e around
 # the pipeline so PIPESTATUS is captured on failure instead of exiting.
 set +e
-timeout -k 60 19200 ./scripts/build.sh "$JOBS" 2>&1 | tee build.log
+timeout -k 60 18000 ./scripts/build.sh "$JOBS" 2>&1 | tee build.log
 BUILD_RC=${PIPESTATUS[0]}
 set -e
 if [ "$BUILD_RC" -eq 124 ]; then
-    echo "ERROR: build timed out at 320 minutes; rerun to resume from the ccache." >&2
+    echo "ERROR: build timed out at 300 minutes; rerun to resume from the ccache." >&2
 fi
 exit "$BUILD_RC"

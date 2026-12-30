@@ -18,7 +18,7 @@ if (-not $Program) {
 $Soffice = Join-Path $Program "soffice.com"
 if (-not (Test-Path $Soffice)) { throw "soffice.com not found: $Soffice" }
 
-$work = Join-Path $env:RUNNER_TEMP "eunifyer-smoke"
+$work = Join-Path ($env:RUNNER_TEMP ?? [IO.Path]::GetTempPath()) "eunifyer-smoke"
 if (Test-Path $work) { Remove-Item $work -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 $userInstall = "-env:UserInstallation=file:///$((Join-Path $work 'profile') -replace '\\','/')"
@@ -43,7 +43,15 @@ Write-Host ">> Smoke: soffice --version"
 Invoke-Office @("--version") version
 $reported = "$(Get-Content "$work\version.out" -Raw)".Trim()
 Write-Host "   $reported"
-if ($Version -and $reported -notlike "*$Version*") { throw "Expected version $Version, got '$reported'" }
+# The program reports the LibreOffice version it was built from. The release
+# version can have a higher last number and is in the version file.
+$env_file = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "config\libreoffice.env"
+$lo = (Select-String -Path $env_file -Pattern '^LO_VERSION=(.*)$').Matches[0].Groups[1].Value.Trim()
+if ($reported -notlike "* $lo *") { throw "Expected LibreOffice $lo, got '$reported'" }
+if ($Version) {
+    $release = (Get-Content (Join-Path (Split-Path -Parent $Program) "version") -Raw).Trim()
+    if ($release -ne $Version) { throw "Expected release $Version, the version file says '$release'" }
+}
 
 $sample = Join-Path $work "hello.txt"
 Set-Content $sample "EUnifyer Office smoke test.`nSecond line." -Encoding ascii

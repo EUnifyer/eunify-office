@@ -15,7 +15,7 @@ It was first done on a temporary Azure VM (built `v26.8.0.0`).
 
 **CI is the primary path.** `.github/workflows/build-windows.yml` runs the
 whole recipe on a `windows-2022` GitHub-hosted runner (4 cores, 16 GB RAM,
-`timeout-minutes: 360`, build self-stops at ~320 min so the ccache-save step
+`timeout-minutes: 360`, build self-stops at ~300 min so the ccache-save step
 still runs) and uploads the ZIP as a workflow artifact. The build tree lives
 on `D:\lo` (short path) and ccache is persisted through `actions/cache`,
 keyed on `LO_REF`, with separate restore/save steps — rerun the workflow to
@@ -134,7 +134,7 @@ cp /cygdrive/c/Python313/Scripts/ninja.exe /cygdrive/c/nativetools/
 - Rewrites `ATL_INCLUDE`/`ATL_LIB` from `/cygdrive/c` → `C:/` form in `config_host.mk` (cl can't read cygwin paths).
 - Imports MSVC `LIB` from `vcvars64.bat` (LO only sets `ILIB`, not the variable meson externals read). `INCLUDE` must stay unset: gbuild uses a make variable of that name.
 
-`PKG_CONFIG=/usr/bin/pkgconf` is exported by the build runner so `autogen` passes
+`PKG_CONFIG` is exported by the build runner (CI: `D:\nativetools\pkgconf-2.4.3.exe`; VM: `/usr/bin/pkgconf`) so `autogen` passes
 its "windows pkgconf required" check (configure then rewrites it to a Windows
 path — harmless, the harfbuzz override below supersedes it).
 
@@ -189,7 +189,7 @@ toolchain. The manual steps above remain the VM fallback.
 ## 5. Run the build
 
 In CI this is `scripts/windows/build-windows.sh` (Cygwin bash, `SKIP_BRAND=1`,
-320-minute self-timeout, `PKG_CONFIG`/`NATIVE_MESON`/`NATIVE_TOOLS_WIN`
+300-minute self-timeout, `PKG_CONFIG`/`NATIVE_MESON`/`NATIVE_TOOLS_WIN`
 exported, ccache on `D:\ccache`). On the VM fallback, in Cygwin bash, from
 the repo root, with `SKIP_BRAND=1` (brand separately):
 
