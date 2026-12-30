@@ -8,7 +8,8 @@ JOBS="${1:---jobs $(sysctl -n hw.ncpu 2>/dev/null || nproc)}"
 SKIP_CLONE="${SKIP_CLONE:-false}"
 
 # macOS ships with BSD make 3.x; LibreOffice needs GNU make >= 4.2
-if command -v gmake &>/dev/null; then
+# On Windows the make on PATH must win (build-windows.sh puts the native one first).
+if [ "$(uname -o 2>/dev/null)" != "Cygwin" ] && command -v gmake &>/dev/null; then
     MAKE=gmake
 else
     MAKE=make
@@ -152,7 +153,9 @@ case "$(uname -s)" in
                 case "$_l" in INCLUDE=*|LIB=*) export "$_l" ;; esac
             done < <(cmd /c "$(cygpath -w "$(pwd)")\\.vcdump.bat" 2>/dev/null)
             rm -f .vcdump.bat
-            echo ">> Imported MSVC env from $_vcvars (LIB len: ${#LIB:-0}, INCLUDE len: ${#INCLUDE:-0})"
+            [ -n "${LIB:-}" ] && [ -n "${INCLUDE:-}" ] || {
+                echo "ERROR: vcvars64.bat did not set LIB and INCLUDE." >&2; exit 1; }
+            echo ">> Imported MSVC env from $_vcvars (LIB len: ${#LIB}, INCLUDE len: ${#INCLUDE})"
         else
             echo "ERROR: vcvars64.bat not found (looked via vswhere and fixed paths); cannot import MSVC INCLUDE/LIB." >&2
             exit 1
