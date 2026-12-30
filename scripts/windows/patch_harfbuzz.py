@@ -76,7 +76,10 @@ def main(argv):
         fail("PKG_CONFIG_PATH/PYTHONWARNINGS lines not directly above $(MESON) setup")
     preamble = (
         # Not find -exec: Cygwin's find refuses to run with a large environment.
-        f'\t\tchmod -R a+x . && export PATH="{tools_cyg}:$$PATH:/usr/bin" '
+        # The trace and exit code end up in build.log; without them a crashing
+        # tool fails this step without any message.
+        f"\t\ttrap 'echo harfbuzz step exit code: $$?' EXIT && set -x && "
+        f'chmod -R a+x . && export PATH="{tools_cyg}:$$PATH:/usr/bin" '
         f'&& export CC=cl && export CXX=cl && export INCLUDE="$(gb_ExternalProject_INCLUDE)" '
         f'&& export PKG_CONFIG={tools_win.replace(chr(92), "/")}/pkgconf-2.4.3.exe '
         f'&& export PKG_CONFIG_PATH="$$(/usr/bin/cygpath -m $(gb_UnpackedTarball_workdir)/graphite);$$(/usr/bin/cygpath -m $(gb_UnpackedTarball_workdir)/icu)" && \\\n'

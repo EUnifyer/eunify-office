@@ -181,6 +181,15 @@ case "$(uname -s)" in
 esac
 
 # 3. Build
+case "$(uname -s)" in
+    CYGWIN*|MINGW*|MSYS*)
+        # The step most likely to break on Windows; a normal build only reaches
+        # it after an hour.
+        echo ">> Building harfbuzz first..."
+        $MAKE $JOBS ExternalProject_harfbuzz || {
+            tail -n 200 workdir/UnpackedTarball/harfbuzz/builddir/meson-logs/meson-log.txt 2>/dev/null || true
+            exit 1; } ;;
+esac
 echo ">> Building with $MAKE (this takes 2-3h on first run)..."
 $MAKE $JOBS
 

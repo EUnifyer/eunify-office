@@ -17,7 +17,10 @@ export CCACHE_DIR="$(cygpath -m "${CCACHE_DIR:-D:/ccache}")"
 export NATIVE_MESON="${NATIVE_MESON:-D:/python313/Scripts/meson.exe}"
 export NATIVE_TOOLS_WIN="${NATIVE_TOOLS_WIN:-D:/nativetools}"
 export SKIP_BRAND=1
-export PATH="/cygdrive/d/nativetools:/cygdrive/c/Program Files/LLVM/bin:$PATH"
+# Not the runner's own PATH: configure bakes it into every command, and its ~90
+# folders hold other copies of git, perl, bash and gcc.
+_win="$(cygpath -u "${SYSTEMROOT:-C:/Windows}")"
+export PATH="/cygdrive/d/nativetools:/cygdrive/c/Program Files/LLVM/bin:/usr/local/bin:/usr/bin:${_win}/system32:${_win}:${_win}/System32/Wbem:${_win}/System32/WindowsPowerShell/v1.0"
 
 # MAKE_FLAVOR=native (default): LibreOffice's native Windows make, needed for
 # ccache. MAKE_FLAVOR=cygwin: Cygwin make without ccache, as on the build VM.
