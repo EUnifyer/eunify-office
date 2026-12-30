@@ -1,0 +1,40 @@
+name: Office sign-in package verification
+on:
+  push:
+    branches: [qa/office-explicit-sign-in]
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          $action = 'vnd.sun.star.job:alias=EUnifyerSignIn'
+          ./windows-qa.ps1 -Repo $PWD.Path -Action $action
+      - uses: actions/upload-artifact@v4
+        with:
+          name: office-sign-in-windows
+          path: ${{ runner.temp }}/office-sign-in/dist/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ./linux-qa.sh "$PWD" 'vnd.sun.star.job:alias=EUnifyerSignIn'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: office-sign-in-linux
+          path: |
+            dist/*linux*.deb
+            dist/*linux*.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+
