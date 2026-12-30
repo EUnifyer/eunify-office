@@ -49,7 +49,7 @@ at every upstream release.
 - `config/` — Default settings (NotebookBar, OOXML save format, auto-save)
 - `branding/` — Splash screen, logos, about images
 - `scripts/` — Build, branding overlay, packaging scripts
-- `extensions/auth-gate/` — Login gate extension (requires EUnifyer account)
+- `extensions/auth-gate/` — Optional EUnifyer account integration
 - `.github/workflows/` — CI pipelines for macOS, Linux, and Windows builds
 
 ## Branding Only (no rebuild)
@@ -98,10 +98,12 @@ an unsigned installer is never uploaded.
 Office and **[EUnifyer Desktop](https://eunifyer.com/download#desktop)** (the
 Drive sync client) are deeply aligned:
 
-- The bundled **auth-gate** extension shares the OS-keychain login with Desktop
-  and, if Desktop isn't installed, points users to
-  <https://eunifyer.com/download#desktop>.
-- Office saves into the synced `~/EUnifyer` folder by default.
+- Office opens local files without an account. To connect your account, choose
+  **Tools → Add-Ons → Sign in with EUnifyer…**. In Tabbed view, show the menu bar
+  first. This opens Desktop if you need to sign in, or offers the download if
+  Desktop is missing.
+- After signing in to Desktop, reopen Office to use the synced folder as its
+  default save location.
 - Desktop detects an installed Office and adds an "Open in EUnifyer Office"
   action to every document; when Office is missing it links to
   <https://eunifyer.com/download#office>.

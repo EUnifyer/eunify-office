@@ -1,14 +1,4 @@
-"""EUnifyer Auth Gate — connects Office to the EUnifyer ecosystem.
-
-On startup:
-1. Check if EUnifyer Desktop (sync app) is installed
-2. If not → prompt to download/install it
-3. If installed but not logged in → launch it for OIDC login
-4. Read auth token from OS keychain (shared with Tauri app)
-5. Set default save location to ~/EUnifyer/ (the sync folder)
-
-Bundled with EUnifyer Office, not a separate install.
-"""
+"""Share the Desktop login with Office without starting Desktop on launch."""
 
 import json
 import os
@@ -358,29 +348,30 @@ def _show_install_prompt():
     return False
 
 
-def _show_login_prompt():
-    """Tell the user to sign in via Desktop — once per profile."""
-    answer = _show_message(
-        "EUnifyer Office",
-        "Please sign in with your EUnifyer account.\n\n"
-        "The EUnifyer Desktop app has been opened.\n"
-        "Sign in there, then restart EUnifyer Office.",
-        msg_type=QUERYBOX,
-        buttons=BUTTONS_OK_CANCEL,
-    )
-    _write_marker(LOGIN_HINT_MARKER)
-    return answer == MSG_OK
+def sign_in_with_desktop() -> None:
+    """Handle the explicit Sign in with EUnifyer menu action."""
+    auth_data = _read_auth_token()
+    if auth_data and _is_token_valid(auth_data):
+        _show_message(
+            "EUnifyer Office",
+            "You are already signed in to your EUnifyer account.",
+        )
+        return
+    desktop_app = _find_desktop_app()
+    if not desktop_app:
+        _show_install_prompt()
+        return
+    _launch_desktop_app(desktop_app)
 
 
 # --- First-run notices ---
 
 # Bumped if the welcome copy changes and we want to re-show it once.
 FIRST_RUN_MARKER = "eunifyer_firstrun_v1"
-# Both auth prompts used to fire on every launch (report A). Each is now a
-# one-shot per LibreOffice profile, in the spirit of the first-run notice:
-# dismissing it leaves a marker behind, and deleting the file brings it back.
+# The missing-Desktop install prompt is one-shot per LibreOffice profile,
+# in the spirit of the first-run notice: dismissing it leaves a marker
+# behind, and deleting the file brings it back.
 DESKTOP_PROMPT_MARKER = "eunifyer_desktop_prompt_v1"
-LOGIN_HINT_MARKER = "eunifyer_login_hint_v1"
 
 
 def _user_profile_dir():
@@ -433,7 +424,9 @@ def _maybe_show_first_run_notice():
         "your tools are grouped into ribbon-style tabs at the top,\n"
         "so the most common actions are always one click away.\n\n"
         "Prefer the classic toolbars? Switch any time via\n"
-        "View ▸ User Interface.",
+        "View ▸ User Interface.\n\n"
+        "To connect your EUnifyer account, choose\n"
+        "Tools ▸ Add-Ons ▸ Sign in with EUnifyer…",
     )
     try:
         with open(marker, "w") as fh:
@@ -444,41 +437,15 @@ def _maybe_show_first_run_notice():
 
 # --- Main entry point ---
 
-def check_auth_on_startup():
-    """Called by LibreOffice on startup.
-
-    Flow:
-    1. Check for auth token in keychain
-    2. If valid → set sync folder as default save path, done
-    3. If no token → check if Desktop app is installed
-    4. If not installed → offer the download, once per profile
-    5. If installed → launch it, and hint about signing in once per profile
-
-    Steps 4 and 5 were the "asks me to install Desktop every startup" report:
-    detection never matched the real install (desktop_detect.py) and neither
-    dialog remembered that it had already been answered.
-    """
-    # Step 1: Check existing auth
+def check_auth_on_startup() -> None:
+    """Reuse a valid Desktop sign-in and offer the app when it is missing."""
     auth_data = _read_auth_token()
 
     if auth_data and _is_token_valid(auth_data):
-        # Authenticated — set sync folder and proceed
         _set_default_save_path()
         return
-
-    # Step 2: Not authenticated — check for desktop app
-    desktop_app = _find_desktop_app()
-
-    if not desktop_app:
-        # Step 3: Desktop app not installed — prompt download
-        if not _marker_exists(DESKTOP_PROMPT_MARKER):
-            _show_install_prompt()
-        return
-
-    # Step 4: Desktop app exists but not logged in — launch it
-    _launch_desktop_app(desktop_app)
-    if not _marker_exists(LOGIN_HINT_MARKER):
-        _show_login_prompt()
+    if not _marker_exists(DESKTOP_PROMPT_MARKER) and not _find_desktop_app():
+        _show_install_prompt()
 
 
 # --- LibreOffice extension registration ---
@@ -491,6 +458,7 @@ import unohelper
 from com.sun.star.task import XJob
 
 IMPL_NAME = "com.eunifyer.AuthGateJob"
+SIGN_IN_IMPL_NAME = "com.eunifyer.AuthGateSignInJob"
 
 
 class AuthGateJob(unohelper.Base, XJob):
@@ -513,7 +481,24 @@ class AuthGateJob(unohelper.Base, XJob):
         return None
 
 
+class SignInJob(unohelper.Base, XJob):
+    """Job behind the explicit "Sign in with EUnifyer…" menu action."""
+
+    def __init__(self, ctx):
+        self.ctx = ctx
+
+    def execute(self, args):
+        try:
+            sign_in_with_desktop()
+        except Exception:
+            pass
+        return None
+
+
 g_ImplementationHelper = unohelper.ImplementationHelper()
 g_ImplementationHelper.addImplementation(
     AuthGateJob, IMPL_NAME, ("com.sun.star.task.Job",),
+)
+g_ImplementationHelper.addImplementation(
+    SignInJob, SIGN_IN_IMPL_NAME, ("com.sun.star.task.Job",),
 )
