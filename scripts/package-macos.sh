@@ -13,25 +13,9 @@ APP_NAME="EUnifyer Office.app"
 DMG_NAME="EUnifyer-Office.dmg"
 BUNDLE_ID="com.eunifyer.office"
 VERSION="${1:-1.0.0}"
-SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:-}"
+export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:-}"
+SIGNING_IDENTITY="$APPLE_SIGNING_IDENTITY"
 STAGING_DIR="${OUTPUT_DIR}/.dmg-staging"
-
-sign_app() {
-    local app_path="$1"
-    if [ -z "$SIGNING_IDENTITY" ]; then
-        return 0
-    fi
-
-    local sign_args=(--force --sign "$SIGNING_IDENTITY")
-    if [ "$SIGNING_IDENTITY" != "-" ]; then
-        sign_args+=(--options runtime --timestamp)
-    else
-        echo "   Using ad-hoc signing for $(basename "$app_path")"
-    fi
-
-    codesign --deep "${sign_args[@]}" "$app_path"
-    codesign --verify --deep --strict --verbose=2 "$app_path"
-}
 
 echo ">> Packaging EUnifyer for macOS..."
 
@@ -109,6 +93,9 @@ for wrapper in "EUnifyer Docs" "EUnifyer Sheets" "EUnifyer Slides"; do
         # perms). The wrappers are now full standalone apps, so do NOT use
         # cp -RL — dereferencing would break the Frameworks symlink layout.
         ditto "$src" "${OUTPUT_DIR}/${wrapper}.app"
+        for key in CFBundleVersion CFBundleShortVersionString; do
+            /usr/libexec/PlistBuddy -c "Set :${key} ${VERSION}" "${OUTPUT_DIR}/${wrapper}.app/Contents/Info.plist"
+        done
         echo "   Copied: ${wrapper}.app"
     else
         echo "   WARN: ${wrapper}.app not found in instdir — run brand-overlay.sh first"
@@ -118,8 +105,7 @@ done
 if [ -n "$SIGNING_IDENTITY" ]; then
     echo ">> Signing app bundles..."
     while IFS= read -r -d '' app; do
-        echo "   Signing: $(basename "$app")"
-        sign_app "$app"
+        "${SCRIPT_DIR}/sign-macos.sh" "$app"
     done < <(find "$OUTPUT_DIR" -maxdepth 1 -name "*.app" -print0 | sort -z)
 else
     echo ">> Signing skipped. Set APPLE_SIGNING_IDENTITY to sign app bundles."
