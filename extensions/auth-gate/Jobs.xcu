@@ -9,6 +9,15 @@
                 <value>com.eunifyer.AuthGateJob</value>
             </prop>
         </node>
+        <!-- Alias for Addons.xcu's AddonMenu entry
+             (vnd.sun.star.job:alias=EUnifyerSignIn, Target _self).
+             Deliberately not bound to any Event: it runs only when the
+             user picks "Sign in with EUnifyer…". -->
+        <node oor:name="EUnifyerSignIn" oor:op="replace">
+            <prop oor:name="Service">
+                <value>com.eunifyer.AuthGateSignInJob</value>
+            </prop>
+        </node>
     </node>
     <node oor:name="Events">
         <node oor:name="onFirstVisibleTask" oor:op="fuse">

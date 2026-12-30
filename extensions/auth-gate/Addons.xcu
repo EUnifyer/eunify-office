@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Explicit "Sign in with EUnifyer…" menu action.
+
+  Follows the pinned LibreOffice DevelopersGuide JobsAddon example
+  (odk/examples/DevelopersGuide/Components/Addons/JobsAddon/Addons.xcu):
+  an AddonMenu entry whose URL is a vnd.sun.star.job:alias=... job alias
+  and whose Target is _self. The alias resolves to the EUnifyerSignIn
+  job in Jobs.xcu, which runs SignInJob in python/auth_gate.py. This is
+  the stable, user-initiated path to Desktop sign-in: it works even for
+  profiles that already dismissed the one-time startup prompt.
+-->
+<oor:component-data xmlns:oor="http://openoffice.org/2001/registry"
+    xmlns:xs="http://www.w3.org/2001/XMLSchema"
+    oor:name="Addons" oor:package="org.openoffice.Office">
+    <node oor:name="AddonUI">
+        <node oor:name="AddonMenu">
+            <node oor:name="EUnifyerSignIn" oor:op="replace">
+                <prop oor:name="URL" oor:type="xs:string">
+                    <value>vnd.sun.star.job:alias=EUnifyerSignIn</value>
+                </prop>
+                <prop oor:name="Title" oor:type="xs:string">
+                    <value xml:lang="en-US">Sign in with EUnifyer…</value>
+                </prop>
+                <prop oor:name="Target" oor:type="xs:string">
+                    <value>_self</value>
+                </prop>
+            </node>
+        </node>
+    </node>
+</oor:component-data>

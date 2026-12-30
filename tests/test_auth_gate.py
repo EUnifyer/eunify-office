@@ -434,22 +434,49 @@ class StartupPrompts(unittest.TestCase):
             ("write", self.gate.DESKTOP_PROMPT_MARKER), self.calls
         )
 
-    def test_login_hint_shown_once_but_desktop_still_launches(self):
+    def test_installed_desktop_never_launches_on_startup(self):
+        # Signed out + Desktop present: no dialog, no launch, no marker
+        # write. Sign-in is the menu action's job alone.
         self.gate._find_desktop_app = lambda: r"C:\Users\edi\AppData\Local\DriveSync\eunify-desktop.exe"
         self.gate.check_auth_on_startup()
-        self.assertIn(("dialog", "EUnifyer Office"), self.calls)
-        self.assertIn(
-            ("launch", r"C:\Users\edi\AppData\Local\DriveSync\eunify-desktop.exe"),
-            self.calls,
-        )
+        self.assertEqual(self.calls, [])
 
-        self.calls.clear()
-        self.markers.add(self.gate.LOGIN_HINT_MARKER)
+    def test_startup_stays_quiet_with_legacy_login_hint_marker(self):
+        # Profiles that dismissed the old hint (which used to launch
+        # Desktop) must get the same quiet startup, not a re-prompt.
+        self.gate._find_desktop_app = lambda: r"C:\Users\edi\AppData\Local\DriveSync\eunify-desktop.exe"
+        self.markers.add("eunifyer_login_hint_v1")
         self.gate.check_auth_on_startup()
+        self.assertEqual(self.calls, [])
+
+    def test_menu_sign_in_launches_desktop_even_with_legacy_marker(self):
+        self.gate._find_desktop_app = lambda: r"C:\Users\edi\AppData\Local\DriveSync\eunify-desktop.exe"
+        self.markers.add("eunifyer_login_hint_v1")
+        self.gate.sign_in_with_desktop()
         self.assertEqual(
             self.calls,
             [("launch", r"C:\Users\edi\AppData\Local\DriveSync\eunify-desktop.exe")],
         )
+
+    def test_menu_sign_in_when_already_signed_in_does_not_launch(self):
+        self.gate._read_auth_token = lambda: {"access_token": "tok"}
+        self.gate.sign_in_with_desktop()
+        self.assertEqual(self.calls, [("dialog", "EUnifyer Office")])
+
+    def test_menu_sign_in_without_desktop_offers_download_only(self):
+        self.gate._find_desktop_app = lambda: None
+        self.answers.append(1)  # OK on the install prompt
+        self.gate.sign_in_with_desktop()
+        self.assertIn(("open", self.gate.DOWNLOAD_URL), self.calls)
+        self.assertFalse(
+            any(call[0] == "launch" for call in self.calls if isinstance(call, tuple))
+        )
+
+    def test_sign_in_job_dispatches_to_sign_in_with_desktop(self):
+        job = self.gate.SignInJob(ctx=None)
+        self.gate._find_desktop_app = lambda: r"C:\Desktop\eunify-desktop.exe"
+        self.assertIsNone(job.execute(None))
+        self.assertEqual(self.calls, [("launch", r"C:\Desktop\eunify-desktop.exe")])
 
     def test_markers_live_in_the_profile_dir(self):
         self.assertEqual(self.gate._marker_path("x"), "")
@@ -463,6 +490,90 @@ class StartupPrompts(unittest.TestCase):
                 self.gate.DESKTOP_PROMPT_MARKER,
             ),
         )
+
+
+class SignInMenuRegistration(unittest.TestCase):
+    """The menu action must be wired end to end: Addons.xcu alias →
+    Jobs.xcu job → SignInJob service, and bundled in the manifest."""
+
+    GATE_DIR = os.path.join(REPO_ROOT, "extensions", "auth-gate")
+    OOR = "{http://openoffice.org/2001/registry}"
+
+    def _tree(self, name):
+        import xml.etree.ElementTree as ET
+
+        return ET.parse(os.path.join(self.GATE_DIR, name)).getroot()
+
+    def _nodes(self, root, name):
+        # Elements are unqualified; only the oor: attributes are namespaced.
+        return [n for n in root.iter("node") if n.get(f"{self.OOR}name") == name]
+
+    def _prop_value(self, node, prop):
+        for child in node:
+            if child.tag == "prop" and child.get(f"{self.OOR}name") == prop:
+                return child.findtext("value")
+        return None
+
+    def test_addon_menu_entry_uses_job_alias_and_self_target(self):
+        entries = self._nodes(self._tree("Addons.xcu"), "EUnifyerSignIn")
+        self.assertEqual(len(entries), 1)
+        entry = entries[0]
+        self.assertEqual(
+            self._prop_value(entry, "URL"), "vnd.sun.star.job:alias=EUnifyerSignIn"
+        )
+        self.assertEqual(self._prop_value(entry, "Target"), "_self")
+        self.assertEqual(
+            self._prop_value(entry, "Title"), "Sign in with EUnifyer…"
+        )
+
+    def test_jobs_xcu_binds_alias_to_sign_in_service_without_event(self):
+        root = self._tree("Jobs.xcu")
+        entries = self._nodes(root, "EUnifyerSignIn")
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(
+            self._prop_value(entries[0], "Service"),
+            "com.eunifyer.AuthGateSignInJob",
+        )
+        # Only the startup job may be bound to an event; the sign-in
+        # alias must have no event binding.
+        events = self._nodes(root, "Events")
+        self.assertEqual(len(events), 1)
+        event = events[0].find("node")  # onFirstVisibleTask
+        joblist = event.find("node")  # its JobList
+        self.assertEqual(joblist.get(f"{self.OOR}name"), "JobList")
+        self.assertEqual(
+            [c.get(f"{self.OOR}name") for c in joblist],
+            ["EUnifyerAuthGate"],
+        )
+
+    def test_manifest_bundles_addons_and_jobs(self):
+        import xml.etree.ElementTree as ET
+
+        root = ET.parse(
+            os.path.join(self.GATE_DIR, "META-INF", "manifest.xml")
+        ).getroot()
+        paths = {
+            e.get("{urn:oasis:names:tc:opendocument:xmlns:manifest:1.0}full-path")
+            for e in root
+        }
+        self.assertIn("Addons.xcu", paths)
+        self.assertIn("Jobs.xcu", paths)
+
+    def test_python_constants_match_xcu_registration(self):
+        install_uno_stubs()
+        import auth_gate
+
+        self.assertEqual(auth_gate.SIGN_IN_IMPL_NAME, "com.eunifyer.AuthGateSignInJob")
+        self.assertEqual(auth_gate.IMPL_NAME, "com.eunifyer.AuthGateJob")
+
+    def test_extension_version_bumped_for_cached_registration(self):
+        import xml.etree.ElementTree as ET
+
+        root = ET.parse(os.path.join(self.GATE_DIR, "description.xml")).getroot()
+        version = next(
+            c for c in root if c.tag.endswith("}version")
+        )
+        self.assertEqual(version.get("value"), "1.2.0")
 
 
 if __name__ == "__main__":
