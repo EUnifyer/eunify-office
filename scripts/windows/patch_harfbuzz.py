@@ -75,11 +75,12 @@ def main(argv):
     if setup_idx < 2 or pkgpath_anchor not in out[setup_idx - 2] or "PYTHONWARNINGS=" not in out[setup_idx - 1]:
         fail("PKG_CONFIG_PATH/PYTHONWARNINGS lines not directly above $(MESON) setup")
     preamble = (
-        # Not find -exec: Cygwin's find refuses to run with a large environment.
+        # Not find -exec: Cygwin's find refuses that with a large environment.
+        # Not chmod -R: on Cygwin it exits 1 here without printing anything.
         # The trace and exit code end up in build.log; without them a crashing
         # tool fails this step without any message.
         f"\t\ttrap 'echo harfbuzz step exit code: $$?' EXIT && set -x && "
-        f'chmod -R a+x . && export PATH="{tools_cyg}:$$PATH:/usr/bin" '
+        f'chmod a+x $$(find . -name "*.py") && export PATH="{tools_cyg}:$$PATH:/usr/bin" '
         f'&& export CC=cl && export CXX=cl && export INCLUDE="$(gb_ExternalProject_INCLUDE)" '
         f'&& export PKG_CONFIG={tools_win.replace(chr(92), "/")}/pkgconf-2.4.3.exe '
         f'&& export PKG_CONFIG_PATH="$$(/usr/bin/cygpath -m $(gb_UnpackedTarball_workdir)/graphite);$$(/usr/bin/cygpath -m $(gb_UnpackedTarball_workdir)/icu)" && \\\n'
