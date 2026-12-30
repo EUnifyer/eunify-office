@@ -13,9 +13,6 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 420
-    env:
-      OFFICE_DIST_TOKEN: ${{ secrets.OFFICE_DIST_TOKEN }}
-
     steps:
       - uses: actions/checkout@v4
 
@@ -33,7 +30,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            build-essential git ccache zip \
+            build-essential git ccache zip file \
             autoconf automake libtool pkg-config gperf \
             meson ninja-build \
             python3-dev python3-lxml \
@@ -53,6 +50,9 @@ jobs:
           sudo install -d -m 0755 /etc/apt/keyrings
           curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key |
             sudo tee /etc/apt/keyrings/llvm.asc > /dev/null
+          gpg --show-keys --with-colons /etc/apt/keyrings/llvm.asc |
+            grep -q '^fpr:.*:6084F3CF814B57C1CF12EFD515CF4D18AF4F7421:' ||
+            { echo "::error::apt.llvm.org key has an unexpected fingerprint"; exit 1; }
           echo "deb [signed-by=/etc/apt/keyrings/llvm.asc] https://apt.llvm.org/jammy/ llvm-toolchain-jammy-18 main" |
             sudo tee /etc/apt/sources.list.d/llvm-18.list
           sudo apt-get update
@@ -93,12 +93,14 @@ jobs:
           retention-days: 30
 
       - name: Publish to eunify-office-dist
-        if: ${{ startsWith(github.ref, 'refs/tags/v') && env.OFFICE_DIST_TOKEN != '' }}
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
         uses: softprops/action-gh-release@v2
         with:
           repository: EUnifyer/eunify-office-dist
           token: ${{ secrets.OFFICE_DIST_TOKEN }}
           tag_name: ${{ github.ref_name }}
+          # A person publishes it once all three platforms are there and tested.
+          draft: true
           name: EUnifyer Office ${{ github.ref_name }}
           files: |
             dist/EUnifyer-Office-*-linux-*

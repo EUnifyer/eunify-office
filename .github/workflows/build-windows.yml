@@ -83,17 +83,23 @@ jobs:
 
       - name: Brand
         shell: pwsh
-        run: ./scripts/windows/brand-windows.ps1 -Version "${{ steps.ver.outputs.version }}"
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: ./scripts/windows/brand-windows.ps1 -Version $env:VERSION
 
       - name: Verify base (check-base.sh)
         shell: pwsh
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          & "D:\cygwin64\bin\bash.exe" --login -c "cd /cygdrive/d/lo && ./scripts/check-base.sh '${{ steps.ver.outputs.version }}'"
+          & "D:\cygwin64\bin\bash.exe" --login -c 'cd /cygdrive/d/lo && ./scripts/check-base.sh "$VERSION"'
           if ($LASTEXITCODE -ne 0) { throw "check-base.sh failed: $LASTEXITCODE" }
 
       - name: Package (.zip)
         shell: pwsh
-        run: ./scripts/package-windows.ps1 -Version "${{ steps.ver.outputs.version }}" -SkipMsi
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: ./scripts/package-windows.ps1 -Version $env:VERSION -SkipMsi
 
       - name: Checksums
         shell: pwsh
@@ -117,9 +123,11 @@ jobs:
       # the zip that customers download, not the build folder.
       - name: Smoke test the zip (version, bundled runtime, pdf/docx conversion)
         shell: pwsh
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          Expand-Archive "D:/lo/dist/EUnifyer-Office-${{ steps.ver.outputs.version }}-windows-x64.zip" -DestinationPath D:/smoke
-          ./scripts/windows/smoke-test.ps1 -Program "D:/smoke/EUnifyer Office/program" -Version "${{ steps.ver.outputs.version }}"
+          Expand-Archive "D:/lo/dist/EUnifyer-Office-$env:VERSION-windows-x64.zip" -DestinationPath D:/smoke
+          ./scripts/windows/smoke-test.ps1 -Program "D:/smoke/EUnifyer Office/program" -Version $env:VERSION
 
       - name: Keep the raw build when a later step failed
         if: ${{ failure() && steps.build.outcome == 'success' }}
@@ -172,6 +180,8 @@ jobs:
           repository: EUnifyer/eunify-office-dist
           token: ${{ secrets.OFFICE_DIST_TOKEN }}
           tag_name: ${{ github.ref_name }}
+          # A person publishes it once all three platforms are there and tested.
+          draft: true
           name: EUnifyer Office ${{ github.ref_name }}
           files: |
             D:/lo/dist/*windows*.zip

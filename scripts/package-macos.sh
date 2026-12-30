@@ -12,10 +12,27 @@ OUTPUT_DIR="${ROOT_DIR}/dist"
 APP_NAME="EUnifyer Office.app"
 DMG_NAME="EUnifyer-Office.dmg"
 BUNDLE_ID="com.eunifyer.office"
-VERSION="${1:-1.0.0}"
+# shellcheck source=../config/libreoffice.env
+source "${ROOT_DIR}/config/libreoffice.env"
+VERSION="${1:-$LO_VERSION}"
 export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:-}"
 SIGNING_IDENTITY="$APPLE_SIGNING_IDENTITY"
 STAGING_DIR="${OUTPUT_DIR}/.dmg-staging"
+
+HAVE_NOTARY=0
+if [ -n "${APPLE_API_KEY:-}" ] && [ -n "${APPLE_API_KEY_PATH:-}" ] && [ -n "${APPLE_API_ISSUER:-}" ]; then
+    HAVE_NOTARY=api-key
+elif [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+    HAVE_NOTARY=apple-id
+fi
+# Release builds set this, so an unsigned installer can never be published.
+if [ "${REQUIRE_NOTARIZATION:-0}" = "1" ]; then
+    case "$SIGNING_IDENTITY" in
+        "" | "-") echo "ERROR: a release needs APPLE_SIGNING_IDENTITY (a Developer ID)" >&2; exit 1 ;;
+    esac
+    [ "$HAVE_NOTARY" != "0" ] || {
+        echo "ERROR: a release needs notarization credentials (APPLE_API_* or APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID)" >&2; exit 1; }
+fi
 
 echo ">> Packaging EUnifyer for macOS..."
 
@@ -127,14 +144,14 @@ if [ -n "$SIGNING_IDENTITY" ] && [ "$SIGNING_IDENTITY" != "-" ]; then
     echo ">> Signing DMG..."
     codesign --force --sign "$SIGNING_IDENTITY" --timestamp "${OUTPUT_DIR}/${DMG_NAME}"
 
-    if [ -n "${APPLE_API_KEY:-}" ] && [ -n "${APPLE_API_KEY_PATH:-}" ] && [ -n "${APPLE_API_ISSUER:-}" ]; then
+    if [ "$HAVE_NOTARY" = "api-key" ]; then
         echo ">> Notarizing DMG via App Store Connect API key..."
         xcrun notarytool submit "${OUTPUT_DIR}/${DMG_NAME}" \
           --key "$APPLE_API_KEY_PATH" \
           --key-id "$APPLE_API_KEY" \
           --issuer "$APPLE_API_ISSUER" \
           --wait
-    elif [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+    elif [ "$HAVE_NOTARY" = "apple-id" ]; then
         echo ">> Notarizing DMG via Apple ID..."
         xcrun notarytool submit "${OUTPUT_DIR}/${DMG_NAME}" \
           --apple-id "$APPLE_ID" \
@@ -145,10 +162,15 @@ if [ -n "$SIGNING_IDENTITY" ] && [ "$SIGNING_IDENTITY" != "-" ]; then
         echo ">> Notarization skipped. Set APPLE_API_* or APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID."
     fi
 
-    while IFS= read -r -d '' app; do
-        xcrun stapler staple "$app"
-    done < <(find "$OUTPUT_DIR" -maxdepth 1 -name "*.app" -print0 | sort -z)
-    xcrun stapler staple "${OUTPUT_DIR}/${DMG_NAME}"
+    if [ "$HAVE_NOTARY" != "0" ]; then
+        while IFS= read -r -d '' app; do
+            xcrun stapler staple "$app"
+        done < <(find "$OUTPUT_DIR" -maxdepth 1 -name "*.app" -print0 | sort -z)
+        xcrun stapler staple "${OUTPUT_DIR}/${DMG_NAME}"
+        # What a customer's Mac checks when they open the download.
+        xcrun stapler validate "${OUTPUT_DIR}/${DMG_NAME}"
+        spctl --assess --type open --context context:primary-signature -v "${OUTPUT_DIR}/${DMG_NAME}"
+    fi
 fi
 
 echo ">> Packaging complete."

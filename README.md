@@ -68,12 +68,13 @@ the updated icons and splash screen.
 
 ## Packaging (per platform)
 
-After a build produces `libreoffice/instdir`, package native installers:
+After a build produces `libreoffice/instdir`, package native installers. The
+version defaults to `LO_VERSION`; only its last number may differ:
 
 ```bash
-./scripts/package-macos.sh   1.0.0   # → dist/EUnifyer Office.app + EUnifyer-Office.dmg
-./scripts/package-linux.sh   1.0.0   # → dist/*.tar.gz + .deb + .AppImage
-./scripts/package-windows.sh 1.0.0   # → dist/*.zip + .msi (runs package-windows.ps1)
+./scripts/package-macos.sh   26.8.4.1 # → dist/EUnifyer Office.app + EUnifyer-Office.dmg
+./scripts/package-linux.sh   26.8.4.1 # → dist/*.tar.gz + .deb + .AppImage
+./scripts/package-windows.sh 26.8.4.1 # → dist/*.zip + .msi (runs package-windows.ps1)
 ```
 
 Each packager installs to a fixed, detectable layout so **EUnifyer Desktop**
@@ -85,9 +86,12 @@ can find Office automatically (`office.rs`):
 | Linux | `/opt/eunifyer-office` | `program/soffice` | `version` file |
 | Windows | `%ProgramFiles%\EUnifyer Office` | `program\soffice.exe` | `version` file |
 
-On tagged releases (`v*`), CI publishes the installers to the public
-`EUnifyer/eunify-office-dist` mirror, which the
-[download page](https://eunifyer.com/download#office) serves to users.
+On tagged releases (`v*`), CI uploads the installers to a **draft** release in
+the public `EUnifyer/eunify-office-dist` mirror. Publish the draft by hand once
+all three platforms are there and tested; the
+[download page](https://eunifyer.com/download#office) then serves it to users.
+The macOS job stops at once when the `APPLE_*` signing secrets are missing, so
+an unsigned installer is never uploaded.
 
 ## EUnifyer Desktop integration
 

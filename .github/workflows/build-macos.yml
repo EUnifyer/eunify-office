@@ -13,11 +13,16 @@ jobs:
   build:
     runs-on: macos-15
     timeout-minutes: 360
-    env:
-      OFFICE_DIST_TOKEN: ${{ secrets.OFFICE_DIST_TOKEN }}
-
     steps:
       - uses: actions/checkout@v4
+
+      # Before the long build: a release without these would be unsigned.
+      - name: Require signing secrets for a release
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          HAVE_ALL: ${{ secrets.APPLE_SIGNING_IDENTITY != '' && secrets.APPLE_API_KEY != '' && secrets.APPLE_API_KEY_PATH != '' && secrets.APPLE_API_ISSUER != '' }}
+        run: |
+          [ "$HAVE_ALL" = "true" ] || { echo "::error::Release builds need the APPLE_* signing secrets"; exit 1; }
 
       - name: Resolve version
         id: ver
@@ -58,6 +63,7 @@ jobs:
 
       - name: Package + sign + notarize
         env:
+          REQUIRE_NOTARIZATION: ${{ startsWith(github.ref, 'refs/tags/v') && '1' || '0' }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_PATH: ${{ secrets.APPLE_API_KEY_PATH }}
@@ -80,14 +86,16 @@ jobs:
 
       # Publish to the public binaries-only mirror the landing page downloads
       # from. Requires OFFICE_DIST_TOKEN (a PAT with `contents:write` on
-      # EUnifyer/eunify-office-dist). No-ops on non-tag runs.
+      # EUnifyer/eunify-office-dist). Skipped on non-tag runs.
       - name: Publish to eunify-office-dist
-        if: ${{ startsWith(github.ref, 'refs/tags/v') && env.OFFICE_DIST_TOKEN != '' }}
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
         uses: softprops/action-gh-release@v2
         with:
           repository: EUnifyer/eunify-office-dist
           token: ${{ secrets.OFFICE_DIST_TOKEN }}
           tag_name: ${{ github.ref_name }}
+          # A person publishes it once all three platforms are there and tested.
+          draft: true
           name: EUnifyer Office ${{ github.ref_name }}
           files: |
             dist/EUnifyer-Office.dmg
