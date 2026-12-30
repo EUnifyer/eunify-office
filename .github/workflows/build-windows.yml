@@ -107,7 +107,8 @@ jobs:
         run: |
           Get-FileHash -Algorithm SHA256 EUnifyer-Office-*-windows-x64.zip |
             ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
-            Set-Content SHA256SUMS-windows
+            Join-String -Separator "`n" -OutputSuffix "`n" |
+            Set-Content SHA256SUMS-windows -NoNewline
           Get-Content SHA256SUMS-windows
 
       - name: Upload artifact
