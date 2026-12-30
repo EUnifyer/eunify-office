@@ -63,14 +63,14 @@ jobs:
       - name: Cache ccache
         uses: actions/cache@v4
         with:
-          path: ~/.ccache
+          path: ${{ github.workspace }}/.ccache
           key: ccache-linux-${{ github.sha }}
           restore-keys: ccache-linux-
 
       - name: Build EUnifyer Office
         env:
           SKIP_CLONE: false
-          CCACHE_DIR: ~/.ccache
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
         run: ./scripts/build.sh
 
       - name: Package (.tar.gz / .deb / .AppImage)

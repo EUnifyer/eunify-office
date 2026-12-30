@@ -82,6 +82,10 @@ if [ ! -f config_host.mk ]; then
     # don't build cleanly under Cygwin+MSVC, and OpenPGP doc encryption isn't
     # essential — disable on Windows while keeping it on mac/Linux.
     WIN_FLAGS=""
+    # Linux: bundle Python. With the system one, the login extension and macros
+    # only work where the build machine's exact Python version is installed.
+    LINUX_FLAGS=""
+    [ "$(uname -s)" = "Linux" ] && LINUX_FLAGS="--enable-python=internal"
     case "$(uname -s)" in
         CYGWIN*|MINGW*|MSYS*)
             # gpg externals fail under Cygwin+MSVC; firebird's build-time tools
@@ -97,6 +101,7 @@ if [ ! -f config_host.mk ]; then
         --without-java \
         --disable-cli \
         $WIN_FLAGS \
+        $LINUX_FLAGS \
         --enable-release-build \
         --enable-bogus-pkg-config
 fi
