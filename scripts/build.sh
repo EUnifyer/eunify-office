@@ -107,6 +107,7 @@ if [ ! -f config_host.mk ]; then
         --without-java \
         --disable-cli \
         $WIN_FLAGS \
+        ${LO_EXTRA_CONFIGURE:-} \
         --enable-release-build \
         --enable-bogus-pkg-config
 fi

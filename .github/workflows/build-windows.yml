@@ -4,9 +4,15 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      make_flavor:
+        description: native (with ccache) or cygwin (no ccache)
+        type: choice
+        options: [native, cygwin]
+        default: native
 
 concurrency:
-  group: build-windows-${{ github.ref }}
+  group: build-windows-${{ github.ref }}-${{ inputs.make_flavor || 'native' }}
   cancel-in-progress: true
 
 permissions:
@@ -16,6 +22,8 @@ jobs:
   build:
     runs-on: windows-2022
     timeout-minutes: 360
+    env:
+      MAKE_FLAVOR: ${{ inputs.make_flavor || 'native' }}
     defaults:
       run:
         working-directory: D:/lo
@@ -109,7 +117,7 @@ jobs:
           retention-days: 30
 
       - name: Save ccache
-        if: always()
+        if: ${{ always() && env.MAKE_FLAVOR == 'native' }}
         uses: actions/cache/save@v4
         with:
           path: D:\ccache

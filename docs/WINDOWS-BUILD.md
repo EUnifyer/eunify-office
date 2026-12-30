@@ -22,6 +22,12 @@ keyed on `LO_REF`, with separate restore/save steps — rerun the workflow to
 resume from the cache. Publishing to `eunify-office-dist` only happens for
 `refs/tags/v*`.
 
+The workflow input `make_flavor` selects how it compiles. `native` (default)
+uses LibreOffice's own Windows build of GNU Make, which ccache needs: with
+Cygwin make, configure passes the compiler as a `/cygdrive/c/...` path that the
+native `ccache.exe` cannot start. `cygwin` uses Cygwin make without ccache, as
+on the build VM.
+
 The Azure VM recipe below is the **fallback** (e.g. runner capacity, or a
 build that needs a longer interactive session). The build is ~50 min compile
 on 16 cores after the toolchain is set up, longer on a 4-core runner.

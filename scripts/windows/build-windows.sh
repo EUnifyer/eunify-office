@@ -19,6 +19,16 @@ export NATIVE_TOOLS_WIN="${NATIVE_TOOLS_WIN:-D:/nativetools}"
 export SKIP_BRAND=1
 export PATH="/cygdrive/d/nativetools:/cygdrive/c/Program Files/LLVM/bin:$PATH"
 
+# MAKE_FLAVOR=native (default): LibreOffice's native Windows make, needed for
+# ccache. MAKE_FLAVOR=cygwin: Cygwin make without ccache, as on the build VM.
+MAKE_FLAVOR="${MAKE_FLAVOR:-native}"
+case "$MAKE_FLAVOR" in
+    native) export PATH="/opt/lo/bin:$PATH" ;;
+    cygwin) export LO_EXTRA_CONFIGURE="--disable-ccache" ;;
+    *) echo "ERROR: MAKE_FLAVOR must be native or cygwin, got ${MAKE_FLAVOR}" >&2; exit 1 ;;
+esac
+echo ">> make: ${MAKE_FLAVOR} ($(command -v make)): $(make --version | head -1)"
+
 # Clear zero-byte objects left by an interrupted prior run (LNK1136).
 if [ -d libreoffice/workdir/CxxObject ]; then
     find libreoffice/workdir/CxxObject -name '*.o' -size 0 -delete 2>/dev/null || true
